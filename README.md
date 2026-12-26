@@ -218,11 +218,19 @@ cp .env.example .env
 npm run dev
 ```
 
+#### Backend tests
+
+```bash
+cd server
+npm test
+```
+
 #### Frontend
 
 ```bash
 cd client
 npm install
+cp .env.example .env
 npm run dev
 ```
 
