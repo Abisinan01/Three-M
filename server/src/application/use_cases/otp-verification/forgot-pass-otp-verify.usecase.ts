@@ -39,12 +39,9 @@ export class ForgotPasswordOtpVerifyUseCase implements IForgotPasswordVerifyOtpU
     }
 
     const resetToken = crypto.randomBytes(32).toString("hex");
-    const hashedResetToken = crypto
-      .createHash("sha256")
-      .update(resetToken)
-      .digest("hex");
 
-    await redisClient.setex(`reset-token:${resetToken}`, 300, hashedResetToken);
+    // Store who the token was issued to, so it cannot reset another account.
+    await redisClient.setex(`reset-token:${resetToken}`, 300, user.id as string);
     await redisClient.del(redisKey);
 
     return { resetToken };

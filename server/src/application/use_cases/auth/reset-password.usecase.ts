@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import type { ResetPasswordDTO } from "@application/dto/auth/reset-password";
 import type { IPasswordHashingService } from "@application/interfaces/services/externals/password-hashing.service.interface";
 import { ErrorMessages } from "@shared/constants/error.messages";
@@ -25,17 +24,12 @@ export class ResetPasswordUseCase implements IResetPasswordUseCase {
     if (!user) throw new NotFoundError(ErrorMessages.AUTH.USER_NOT_FOUND);
 
     const redisKey = `reset-token:${req.resetToken}`;
-    const storedHashedToken = await redisClient.get(redisKey);
+    const tokenOwnerId = await redisClient.get(redisKey);
 
-    if (!storedHashedToken)
+    if (!tokenOwnerId)
       throw new ValidationError(ErrorMessages.AUTH.RESET_TOKEN_EXPIRED);
 
-    const incomingHashedToken = crypto
-      .createHash("sha256")
-      .update(req.resetToken)
-      .digest("hex");
-
-    if (storedHashedToken !== incomingHashedToken)
+    if (tokenOwnerId !== user.id)
       throw new ValidationError(ErrorMessages.AUTH.RESET_TOKEN_INVALID);
 
     const hashedPassword = await this._passwordHashingService.hash(
