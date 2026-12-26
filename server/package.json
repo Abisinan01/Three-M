@@ -13,6 +13,9 @@
     "build": "tsc",
     "start": "node -r module-alias/register dist/presentation/express/settings/server.js",
     "dev": "nodemon",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:types": "tsc -p tsconfig.test.json",
     "lint": "biome lint .",
     "check": "biome check .",
     "format": "biome format . --write",
@@ -98,6 +101,7 @@
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   }
 }
