@@ -50,7 +50,8 @@ export class PortfolioSummaryUseCase implements IPortfolioSummaryUseCase {
         const investments = allInvestments || [];
         const trades = allTrades || [];
 
-        if (!portfolioAssets.length) {
+        // Someone who sold everything still has realised profit to show.
+        if (!portfolioAssets.length && !trades.length && !investments.length) {
             return {
                 totalCount: 0,
                 totalInvestment: 0,

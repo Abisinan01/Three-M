@@ -68,7 +68,8 @@ sessions, the Redis client and the HTTP error classes directly.
   runs twice takes effect once.
 - Rupee amounts are rounded to the paisa. Prices, NAVs and average prices keep their decimals, and
   fund units keep four.
-- Limit orders reserve money or shares up front, and cancelling returns them.
+- A limit buy reserves its money up front, and cancelling returns it. A sell checks the holding when
+  it is filled.
 - Weekend and holiday fund investments wait for the next published NAV.
 - Top-ups are credited from the signed Stripe webhook, not from the browser.
 

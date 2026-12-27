@@ -1,6 +1,7 @@
 import { inject, injectable } from "inversify";
 import { USER_TYPES } from "@infrastructure/inversify_di/features/user/user.types";
 import { IUserRepository } from "@application/interfaces/repositories/user/user-repository.interface";
+import { ISipInstallmentRepository } from "@application/interfaces/repositories/feature/sip-intallment-repository.interface";
 import { ISipRepository } from "@application/interfaces/repositories/feature/sip-repository.interface";
 import { NotFoundError, UnauthorizedError, ValidationError } from "@presentation/express/utils/error-handling";
 import { ErrorMessages } from "@shared/constants/error.messages";
@@ -13,6 +14,7 @@ export class ResumeSipUseCase implements IResumeSipUseCase {
     constructor(
         @inject(USER_TYPES.UserRepository) private readonly _userRepository: IUserRepository,
         @inject(SIP_TYPES.SipRepository) private readonly _sipRepository: ISipRepository,
+        @inject(SIP_TYPES.SipInstallmentRepository) private readonly _sipInstallmentRepository: ISipInstallmentRepository,
     ) { }
 
     async execute(userId: string, sipId: string): Promise<void> {
@@ -41,6 +43,8 @@ export class ResumeSipUseCase implements IResumeSipUseCase {
             throw new ValidationError(ErrorMessages.SIP.INVALID_STATE_RESUME);
         }
 
+        // An installment that used up its retries would never be paid, and the SIP would stop for good.
+        await this._sipInstallmentRepository.allowRetry(sipId);
         await this._sipRepository.resume(sipId);
     }
 }

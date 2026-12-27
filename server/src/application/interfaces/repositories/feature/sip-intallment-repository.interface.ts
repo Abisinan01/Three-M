@@ -13,4 +13,5 @@ export interface ISipInstallmentRepository extends IBaseRepository<SipInstallmen
     findActiveAndPendingInstallments(userId: string, sipId: string, session: ClientSession): Promise<SipInstallmentEntity[]>;
     findFailedInstallmentsForRetry(): Promise<SipInstallmentEntity[]>;
     updateFailedRetry(installmentId: string, reason: string, retryCount: number, session?: ClientSession): Promise<void>;
+    allowRetry(sipId: string): Promise<void>;
 }

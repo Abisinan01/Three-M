@@ -3,6 +3,7 @@ import { OneTimeInvestmentUseCase } from "@application/use_cases/mutual-fund/one
 import { PortfolioSummaryUseCase } from "@application/use_cases/portfolio/portfolio-summary.usecase";
 import { ConfirmRedeemUseCase } from "@application/use_cases/portfolio/radeem/confirm-redeem-usecase";
 import { RadeemInvestmentUseCase } from "@application/use_cases/portfolio/radeem/radeem-investments-usecase";
+import { AnalyzeFailedInstallmentsUseCase } from "@application/use_cases/sip/analyze-failed-installments.usecase";
 import { CancelSipUseCase } from "@application/use_cases/sip/cancel-sip-usecase";
 import { ExecuteDueSipUseCase } from "@application/use_cases/sip/execute-due-sip.usecase";
 import { PauseSipUseCase } from "@application/use_cases/sip/pause-sip-usecase";
@@ -15,6 +16,7 @@ import { SipModel } from "@infrastructure/databases/mongo_db/models/schemas/mutu
 import { SipInstallmentModel } from "@infrastructure/databases/mongo_db/models/schemas/mutual-fund/sip-intallment.schema";
 import { PortfolioModel } from "@infrastructure/databases/mongo_db/models/schemas/portfolio/portfolio.schema";
 import { PortfolioRepository } from "@infrastructure/databases/repository/portfolio/portfolio.repository";
+import { WalletModel } from "@infrastructure/databases/mongo_db/models/schemas/user/wallet.schema";
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { balanceOf, clearDatabase, connect, createApp, dayInIndia, seedFund, seedUser } from "./app";
@@ -188,6 +190,22 @@ describe("SIP", () => {
     expect(await SipInstallmentModel.countDocuments({ status: "PENDING" })).toBe(1);
     await allot();
     expect((await holding())?.units).toBe(10);
+  });
+
+  it("pays again after it was paused for lack of money, topped up and resumed", async () => {
+    const sipId = await createSip();
+    const installmentId = String((await SipInstallmentModel.findOne({ sipId }))?._id);
+    await WalletModel.updateOne({ userId }, { balance: 0 });
+    await app.use(ExecuteDueSipUseCase).execute(installmentId);
+    const retry = () => app.use(AnalyzeFailedInstallmentsUseCase).execute();
+    for (let i = 0; i < 3; i++) await retry();
+    expect((await SipModel.findById(sipId))?.status).toBe("PAUSED");
+
+    await WalletModel.updateOne({ userId }, { balance: 1_000 });
+    await app.use(ResumeSipUseCase).execute(userId, sipId);
+    await retry();
+    expect(await balanceOf(userId)).toBe(500);
+    expect((await SipInstallmentModel.findById(installmentId))?.status).toBe("SUCCESS");
   });
 
   it("can be paused, resumed and cancelled by its owner only", async () => {

@@ -206,4 +206,11 @@ export class SipInstallmentRepository extends BaseRepository<SipInstallmentEntit
             { session }
         );
     }
+
+    async allowRetry(sipId: string): Promise<void> {
+        await this.model.updateMany(
+            { sipId: new Types.ObjectId(sipId), status: SipInstallmentStatus.FAILED },
+            { $set: { retryCount: 0 } }
+        );
+    }
 }

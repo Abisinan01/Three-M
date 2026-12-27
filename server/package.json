@@ -13,6 +13,7 @@
     "build": "tsc",
     "start": "node -r module-alias/register dist/presentation/express/settings/server.js",
     "dev": "nodemon",
+    "repair:old-records": "node -r module-alias/register dist/infrastructure/databases/mongo_db/scripts/run-repair.js",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "test:watch": "vitest",
