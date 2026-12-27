@@ -125,7 +125,8 @@ export class PortfolioSummaryUseCase implements IPortfolioSummaryUseCase {
         let mfRealizedProfit = 0;
         for (let inv of investments) {
             if (inv.status === "REDEEMED" || inv.status === "PARTIALLY_REDEEMED") {
-                mfRealizedProfit += Number(inv.redeemedAmount) - Number(inv.amount)
+                const redeemedShare = inv.units ? (inv.redeemedUnits ?? 0) / inv.units : 0;
+                mfRealizedProfit += (inv.redeemedAmount ?? 0) - inv.amount * redeemedShare;
             }
         }
 
