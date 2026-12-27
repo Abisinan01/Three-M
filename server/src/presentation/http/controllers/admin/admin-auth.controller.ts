@@ -88,7 +88,6 @@ export class AdminAuthController {
   async refresh(req: Request, res: Response, next: NextFunction) {
     try {
       const refreshToken = req.cookies.refreshToken;
-      console.log("Refresh : ", refreshToken);
       if (!refreshToken) throw new ValidationError("No refresh token provided");
 
       const { accessToken } = await this._refreshToken.execute({

@@ -34,9 +34,6 @@ const get = async (middleware: AuthMiddleware | AdminAuthMiddleware, accessToken
   });
 };
 
-// `it.fails` marks a KNOWN BUG: it passes while the bug exists. Fixing the bug makes
-// the test fail, which is the reminder to change `it.fails` to `it`.
-
 describe("user routes", () => {
   const guard = (users = new InMemoryUsers({})) => new AuthMiddleware(users.asRepository());
 
@@ -68,11 +65,11 @@ describe("user routes", () => {
     expect(response.status).not.toBe(200);
   });
 
-  it.fails("KNOWN BUG: returns 401 for an expired token, so the client refreshes it", async () => {
-    expect((await get(guard(), expired(userPayload))).status).toBe(401); // currently 500
+  it("returns 401 for an expired token, so the client refreshes it", async () => {
+    expect((await get(guard(), expired(userPayload))).status).toBe(401);
   });
 
-  it.fails("KNOWN BUG: does not write the access token to the logs", async () => {
+  it("does not write the access token to the logs", async () => {
     const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const token = userToken();
     await get(guard(), token);
@@ -107,7 +104,7 @@ describe("admin routes", () => {
     expect((await get(guard, tokens.generateAccessToken(noRole))).status).toBe(403);
   });
 
-  it.fails("KNOWN BUG: returns 401 for an expired token, so the client refreshes it", async () => {
-    expect((await get(guard, expired(adminPayload))).status).toBe(401); // currently 500
+  it("returns 401 for an expired token, so the client refreshes it", async () => {
+    expect((await get(guard, expired(adminPayload))).status).toBe(401);
   });
 });

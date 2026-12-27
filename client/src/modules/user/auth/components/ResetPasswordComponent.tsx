@@ -12,7 +12,6 @@ import { ROUTES } from "@shared/constants/apiRoutes";
 export const ResetPasswordForm = () => {
   const navigate = useNavigate();
   const { email, token, clearData } = useAuthStore();
-  console.log('Email: ', email, "---", "Token: ", token)
   const [formData, setFormData] = useState({
     newPassword: "",
     confirmPassword: "",

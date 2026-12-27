@@ -10,7 +10,6 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from "../utils/error-handling";
-import { logger } from "@infrastructure/providers/logger/pino.logger";
 import { IUserRepository } from "@application/interfaces/repositories/user/user-repository.interface";
 
 @injectable()
@@ -22,7 +21,6 @@ export class AuthMiddleware {
   async handle(req: Request, res: Response, next: NextFunction) {
     try {
       const { accessToken } = req.cookies;
-      logger.info(`Access_token: ${accessToken}`);
 
       if (!accessToken) {
         throw new UnauthorizedError(ErrorMessages.AUTH.UNAUTHORIZED);
@@ -43,7 +41,10 @@ export class AuthMiddleware {
       req.user = decoded;
       next();
     } catch (error) {
-      next(error);
+      // An expired token must be a 401: that is what makes the client refresh it.
+      next(error instanceof jwt.JsonWebTokenError
+        ? new UnauthorizedError(ErrorMessages.AUTH.UNAUTHORIZED)
+        : error);
     }
   }
 }
