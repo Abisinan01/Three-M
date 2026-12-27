@@ -47,9 +47,7 @@ export class FetchPortfolioAssetsUseCases implements IFetchPortfolioAssetsUsecas
                 const { nav: currentNav, navDate } = await this._navService.getLatestNav(fund.schemeCode);
 
                 const fundGroup = groupedInvestments?.find(g => g.schemeCode === fund.schemeCode);
-                console.log(fundGroup, 'fundGroup');
                 const investmentList = fundGroup?.investments;
-                console.log(investmentList, 'investmentList');
                 if (!investmentList || investmentList.length === 0) return null;
 
                 const holdingUnits = asset.units ?? 0;

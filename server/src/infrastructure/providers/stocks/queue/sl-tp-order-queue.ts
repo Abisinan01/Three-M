@@ -14,6 +14,8 @@ export class SlTpOrderQueue implements ISlTpOrderQueue {
                 attempts: 3,
                 backoff: { type: 'exponential', delay: 1000 },
                 removeOnComplete: true,
+                // A kept failed job would block this order id from ever being queued again.
+                removeOnFail: true,
             },
         });
     }

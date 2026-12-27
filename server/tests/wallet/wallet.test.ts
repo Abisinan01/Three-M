@@ -36,11 +36,12 @@ describe("wallet rules", () => {
     expect(wallet.balance).toBe(1000);
   });
 
-  it("holds at most ₹100,000", () => {
+  it("allows top-ups up to ₹100,000, but always pays out sales and refunds", () => {
     const wallet = makeWallet({ balance: 99_999 });
-    wallet.credit(1);
-    expect(() => wallet.credit(1)).toThrow("cannot exceed");
-    expect(wallet.balance).toBe(100_000);
+    expect(wallet.canCredit(1)).toBe(true);
+    expect(wallet.canCredit(2)).toBe(false);
+    wallet.credit(2);
+    expect(wallet.balance).toBe(100_001);
   });
 
   it("does not let locked money be spent", () => {

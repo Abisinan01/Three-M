@@ -72,7 +72,7 @@ export class LimitBuyOrderUseCase implements ILimitBuyOrderUseCase {
                 isAlgoTrade: order.isAlgoTrade ?? false,
             });
 
-            const wallet = await this._walletRepository.findOne({ userId });
+            const wallet = await this._walletRepository.findByUserId(userId, session);
             if (!wallet) throw new NotFoundError(ErrorMessages.WALLET.NOT_FOUND);
 
             await this._walletService.debit(wallet, marketPrice * order.quantity, session);
