@@ -141,7 +141,6 @@ export const useMarketData = (
 
         fetchHistoricalData();
 
-        socketService.connect();
         let backendTimeframe = '1m';
         switch (timeframe) {
             case '1': backendTimeframe = '1m'; break;

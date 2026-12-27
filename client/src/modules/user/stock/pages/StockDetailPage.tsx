@@ -73,7 +73,6 @@ const StockDetailPage = () => {
       }
     };
 
-    socketService.connect();
     socketService.subscribeToSymbol(symbol);
     socketService.on("stock_update", handleUpdate);
 

@@ -114,9 +114,37 @@ export const useRealtimeChart = (
       default: backendTimeframe = '1m'; break;
     }
 
+    const applyPrice = (price: number) => {
+      const candle = currentCandleRef.current;
+      if (!candle || !candlestickSeriesRef.current || !isMounted) return;
+
+      setCurrentPrice(price);
+      currentCandleRef.current = {
+        ...candle,
+        close: price,
+        high: Math.max(candle.high, price),
+        low: Math.min(candle.low, price),
+      };
+      candlestickSeriesRef.current.update(currentCandleRef.current);
+    };
+
+    // The server sends candles above one minute only once a minute, and none for days.
+    const handlePriceUpdate = (raw: unknown) => {
+      const update = raw as { symbol: string; price: number };
+      if (update.symbol === symbol) applyPrice(update.price);
+    };
+
     const handleCandleUpdate = (raw: unknown) => {
       const candleUpdate = raw as Candle & { symbol?: string; timeframe?: string };
       if (!candlestickSeriesRef.current || !isMounted) return;
+      if (candleUpdate.symbol !== symbol || candleUpdate.timeframe !== backendTimeframe) return;
+
+      // Prices can arrive late, after the timer below has started the next candle.
+      // The chart refuses to change an older candle, so the price goes into the current one.
+      if (currentCandleRef.current && Number(candleUpdate.time) < Number(currentCandleRef.current.time)) {
+        applyPrice(candleUpdate.close);
+        return;
+      }
 
       setCurrentPrice(candleUpdate.close);
 
@@ -133,15 +161,9 @@ export const useRealtimeChart = (
     };
 
     socketService.on('candle-update', handleCandleUpdate);
-
-    socketService.connect();
+    socketService.on('stock_update', handlePriceUpdate);
+    socketService.subscribeToSymbol(symbol);
     socketService.subscribeToCandle(symbol, backendTimeframe);
-
-    const handleReconnect = () => {
-      socketService.subscribeToCandle(symbol, backendTimeframe);
-      console.log(`[Chart] Re-subscribed to ${symbol}:${backendTimeframe} after reconnect`);
-    };
-    socketService.on('connect', handleReconnect);
 
     const fetchHistoricalData = async () => {
       if (!symbol || !candlestickSeriesRef.current) return;
@@ -244,7 +266,8 @@ export const useRealtimeChart = (
       isMounted = false;
       clearInterval(interval);
       socketService.off('candle-update', handleCandleUpdate);
-      socketService.off('connect', handleReconnect);
+      socketService.off('stock_update', handlePriceUpdate);
+      socketService.unsubscribeFromSymbol(symbol);
       socketService.unsubscribeFromCandle(symbol, backendTimeframe);
     };
   }, [symbol, timeframe]);
@@ -288,6 +311,7 @@ export const useRealtimeChart = (
       priceLineRef.current.applyOptions({
         color: lineColor,
         price: avgPriceValue,
+        title: `Avg Buy ₹${avgPriceValue.toFixed(2)} (${qty} Qty)`,
       });
     }
 
