@@ -1,3 +1,5 @@
+import { NotFoundError } from "@presentation/express/utils/error-handling";
+import { ForbiddenError } from "@presentation/express/utils/error-handling";
 import { inject, injectable } from "inversify";
 import { ITurnOnAlgoTradingUseCase } from "./interfaces/turn-on-algo-trading.interface";
 import { STOCK_TYPES } from "@infrastructure/inversify_di/features/stock/stock.types";
@@ -31,11 +33,11 @@ export class TurnOnAlgoTradingUseCase implements ITurnOnAlgoTradingUseCase {
         const strategy = await this._algoStrategyRepository.findById(strategyId);
 
         if (!strategy) {
-            throw new Error("Strategy not found");
+            throw new NotFoundError("Strategy not found");
         }
 
         if (strategy.userId !== userId) {
-            throw new Error("Unauthorized to modify this strategy");
+            throw new ForbiddenError("Unauthorized to modify this strategy");
         }
 
         strategy.toggleActive(isActive);

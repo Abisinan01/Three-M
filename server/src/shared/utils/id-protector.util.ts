@@ -1,3 +1,4 @@
+import { ValidationError } from "@presentation/express/utils/error-handling";
 import { env } from '@presentation/express/utils/constants/env.constants';
 import jwt from 'jsonwebtoken';
 
@@ -10,7 +11,11 @@ export const IdProtector = {
 
   decodeId(token: string): string {
     if (!token) return token;
-    const decoded = jwt.verify(token, env.JWT_SECRET) as { id: string };
-    return decoded.id;
+    try {
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { id: string };
+      return decoded.id;
+    } catch {
+      throw new ValidationError("Invalid id");
+    }
   }
 }

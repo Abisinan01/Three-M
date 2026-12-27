@@ -1,3 +1,4 @@
+import { ValidationError } from "@presentation/express/utils/error-handling";
 import { inject, injectable } from "inversify";
 import { IAddStockUseCase } from "./interface/add-stock.interface";
 import { STOCK_TYPES } from "@infrastructure/inversify_di/features/stock/stock.types";
@@ -14,6 +15,8 @@ export class AddStockUseCase implements IAddStockUseCase {
     ) { }
 
     async execute(stock: ISearchedStock & { logo?: string | null }): Promise<void> {
+
+        if (!stock.symbol || !stock.name) throw new ValidationError("Stock symbol and name are required");
 
         let symbolWithSuffix = stock.symbol.toUpperCase();
         const suffix = stock.exchange === "NSE" ? ".NS" : stock.exchange === "BSE" ? ".BS" : "";

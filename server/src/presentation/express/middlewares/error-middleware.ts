@@ -1,3 +1,4 @@
+import { Error as MongooseError } from "mongoose";
 import { HttpStatus } from "@domain/enum/express/status-code";
 import AppError from "@presentation/express/utils/error-handling/app.error";
 import { BaseError } from "@presentation/express/utils/error-handling/base-error";
@@ -23,6 +24,14 @@ export const errorMiddleware = (
     return res.status(err.statusCode).json({
       status: false,
       message: err.message,
+    });
+  }
+
+  // A malformed id in the URL or body is the caller's mistake, not a server failure.
+  if (err instanceof MongooseError.CastError) {
+    return res.status(HttpStatus.BAD_REQUEST).json({
+      status: false,
+      message: `Invalid ${err.path}`,
     });
   }
 

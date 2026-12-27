@@ -24,7 +24,7 @@ export class RejectKycUseCase implements IRejectKycUseCase {
     });
 
     if (!updated) {
-      throw new Error("KYC document not found");
+      throw new NotFoundError("KYC document not found");
     }
 
     await this._userRepository.update(kyc.userId, {
