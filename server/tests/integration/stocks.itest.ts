@@ -92,6 +92,18 @@ describe("market orders", () => {
     expect((await order(id))?.executedPrice).toBe(120);
   });
 
+  it("stays exact to the paisa for prices with odd decimals", async () => {
+    app.market.price = 33.333;
+    await buy(7); // 233.331
+    app.market.price = 0.1;
+    await buy(3); // 0.30000000000000004
+    expect(await balanceOf(userId)).toBe(9_766.37);
+    expect(await holding()).toMatchObject({ quantity: 10, investedAmount: 233.63 });
+    app.market.price = 33.333;
+    await sell(10); // 333.33
+    expect(await balanceOf(userId)).toBe(10_099.7);
+  });
+
   it("shows a holding again when it is bought back after selling everything", async () => {
     await buy(10);
     await sell(10);

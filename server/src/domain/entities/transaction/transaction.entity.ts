@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { TransactionReferenceType } from "@domain/enum/wallet/transaction-reference-type";
 import { TransactionStatus } from "@domain/enum/wallet/transaction-status.enum";
 import { TransactionTypes } from "@domain/enum/wallet/transaction-types.enum";
@@ -65,12 +66,13 @@ export class TransactionEntity {
         fundId?: string;
         receipt_url?: string;
     }): TransactionEntity {
-        if (data.amount <= 0) throw new ValidationError("Transaction amount must be positive");
+        const amount = roundToPaise(data.amount);
+        if (amount <= 0) throw new ValidationError("Transaction amount must be positive");
 
         return new TransactionEntity({
             userId: data.userId,
             userCode: data.userCode,
-            amount: data.amount,
+            amount,
             currency: data.currency,
             transactionId: TransactionId.create(),
             type: data.type,

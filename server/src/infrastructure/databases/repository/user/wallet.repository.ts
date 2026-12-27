@@ -8,6 +8,11 @@ import { WalletDocument, WalletModel } from "@infrastructure/databases/mongo_db/
 import AppError from "@presentation/express/utils/error-handling/app.error";
 import { ErrorMessages } from "@shared/constants/error.messages";
 
+// Unlike $inc, this also removes float errors: $inc turns 0.1 + 0.2 into 0.30000000000000004.
+const addToBalance = (amount: number) => [
+    { $set: { balance: { $round: [{ $add: ["$balance", amount] }, 2] } } },
+];
+
 @injectable()
 export class WalletRepository extends BaseRepository<WalletEntity, WalletDocument> implements IWalletRepository {
     constructor() {
@@ -20,7 +25,7 @@ export class WalletRepository extends BaseRepository<WalletEntity, WalletDocumen
                 userId,
                 balance: { $gte: amount },
             },
-            { $inc: { balance: -amount } },
+            addToBalance(-amount),
             { session }
         );
 
@@ -32,7 +37,7 @@ export class WalletRepository extends BaseRepository<WalletEntity, WalletDocumen
     async credit(userId: string, amount: number, session: ClientSession): Promise<void> {
         await this.model.findOneAndUpdate(
             { userId },
-            { $inc: { balance: amount } },
+            addToBalance(amount),
             { session }
         );
 

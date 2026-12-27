@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { InvestmentStatus, InvestmentType, PaymentMethod } from "@domain/enum/funds/investment.enums";
 import { InvestmentRedeemResult } from "@domain/types/radeem-units.types";
 import { ValidationError } from "@presentation/express/utils/error-handling";
@@ -143,7 +144,7 @@ export class InvestmentEntity {
         );
 
         this._remainingUnits = newRemaining <= 0 ? 0 : newRemaining;
-        this._redeemedAmount = (this._redeemedAmount ?? 0) + redeemedAmount;
+        this._redeemedAmount = roundToPaise((this._redeemedAmount ?? 0) + redeemedAmount);
         this._updatedAt = new Date();
         this._redeemedUnits = newRedeemed;
 

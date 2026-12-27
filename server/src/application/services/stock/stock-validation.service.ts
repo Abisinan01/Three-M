@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { IStockValidationService } from "./interfaces/stock-validation.service.interface";
 import { USER_TYPES } from "@infrastructure/inversify_di/features/user/user.types";
@@ -62,7 +63,7 @@ export class StockValidationService implements IStockValidationService {
         const wallet = await this._walletRepository.findByUserId(userId, session);
         if (!wallet) throw new NotFoundError(ErrorMessages.WALLET.NOT_FOUND);
 
-        const totalValue = marketPrice * quantity;
+        const totalValue = roundToPaise(marketPrice * quantity);
 
         if (side === OrderSide.BUY) {
             if (wallet.availableBalance < totalValue)

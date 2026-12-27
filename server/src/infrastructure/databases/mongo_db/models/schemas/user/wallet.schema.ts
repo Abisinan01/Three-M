@@ -18,7 +18,6 @@ const WalletSchema = new Schema<WalletDocument>(
       type: Number,
       required: true,
       min: 0,
-      max: 1_00000,
     },
     lockedBalance: {
       type: Number,

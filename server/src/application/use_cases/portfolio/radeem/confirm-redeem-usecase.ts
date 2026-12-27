@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { IConfirmRedeemUseCase } from "../interfaces/confirm-redeem-usecase.interface";
 import { ConfirmRedeemDTO } from "@application/dto/portfolio/confirm-radeem-dto";
@@ -88,6 +89,7 @@ export class ConfirmRedeemUseCase implements IConfirmRedeemUseCase {
                 }
 
                 let remainingUnitsToRedeem = unitsToRedeem;
+                let redeemAmount = 0;
 
                 const fifoInvestments = investment.investments.sort(
                     (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
@@ -101,11 +103,14 @@ export class ConfirmRedeemUseCase implements IConfirmRedeemUseCase {
                         remainingUnitsToRedeem,
                     );
 
+                    const amount = roundToPaise(redeemableUnits * latestNav);
+                    redeemAmount = roundToPaise(redeemAmount + amount);
+
                     const updated = inv.redeemUnits(
                         inv.remainingUnits as number,
                         inv.redeemedUnits,
                         redeemableUnits,
-                        Number((redeemableUnits * latestNav).toFixed(2)),
+                        amount,
                     );
 
                     remainingUnitsToRedeem = Number((remainingUnitsToRedeem - redeemableUnits).toFixed(4));
@@ -119,8 +124,6 @@ export class ConfirmRedeemUseCase implements IConfirmRedeemUseCase {
                 if (remainingUnitsToRedeem !== 0) {
                     throw new ConflictError(ErrorMessages.MUTUAL_FUND.REDEMPTION_FAILED);
                 }
-
-                const redeemAmount = Number((unitsToRedeem * latestNav).toFixed(2));
 
                 const transaction = TransactionEntity.create({
                     userCode: user.userCode,

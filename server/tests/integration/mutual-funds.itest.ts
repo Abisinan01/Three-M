@@ -133,6 +133,14 @@ describe("redemption", () => {
     });
   });
 
+  it("pays exactly what the redeemed parts add up to", async () => {
+    app.market.navs = [nav(33.3333)];
+    await redeem({ units: 20.5 });
+    const parts = await InvestmentModel.find({ redeemedAmount: { $gt: 0 } });
+    expect(parts.map((part) => part.redeemedAmount)).toEqual([666.67, 16.67]);
+    expect(await balanceOf(userId)).toBe(7_683.34);
+  });
+
   it("redeems by amount and rejects more than is held", async () => {
     await redeem({ amount: 500 });
     expect(await balanceOf(userId)).toBe(7_500);

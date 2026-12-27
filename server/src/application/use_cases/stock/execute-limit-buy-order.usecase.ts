@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { STOCK_TYPES } from "@infrastructure/inversify_di/features/stock/stock.types";
 import { USER_TYPES } from "@infrastructure/inversify_di/features/user/user.types";
@@ -68,11 +69,11 @@ export class ExecuteLimitBuyOrderUseCase implements IExecuteLimitBuyOrderUseCase
                 const execution = {
                     filledQty: order.quantity,
                     avgPrice: currentPrice,
-                    totalValue: currentPrice * order.quantity,
+                    totalValue: roundToPaise(currentPrice * order.quantity),
                 };
 
-                const reservedValue = order.price * order.quantity;
-                const refundAmount = reservedValue - execution.totalValue;
+                const reservedValue = roundToPaise(order.price * order.quantity);
+                const refundAmount = roundToPaise(reservedValue - execution.totalValue);
 
                 const newTransaction = await this._transactionService.createStockTransaction(
                     user,
