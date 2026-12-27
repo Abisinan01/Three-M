@@ -121,12 +121,11 @@ describe("adding money to the wallet", () => {
     expectNothingCredited(app);
   });
 
-  // Current behaviour, worth reviewing: Stripe has already taken the money by now, and
-  // checkout does not check the balance first, so the user pays but is never credited.
-  it("refuses a paid top-up that would push the balance over ₹100,000", async () => {
+  // Checkout refuses this, but the balance can grow between checkout and payment.
+  it("still credits money Stripe has taken when the balance passes ₹100,000", async () => {
     const app = setup({ wallet: makeWallet({ balance: 99_900 }) });
-    await expect(app.addToWallet.execute(topUp({ amount: 500 }))).rejects.toThrow();
-    expectNothingCredited(app);
+    await app.addToWallet.execute(topUp({ amount: 500 }));
+    expect(app.wallets.credit).toHaveBeenCalledExactlyOnceWith(USER_ID, 500, app.session);
   });
 
   it("rolls back when crediting fails", async () => {
