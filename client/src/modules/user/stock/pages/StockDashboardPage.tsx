@@ -1,13 +1,13 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Search, SlidersHorizontal, Filter, ChevronDown } from 'lucide-react';
-import { useQuery, keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useDebouncedCallback } from 'use-debounce';
 
 import { FetchUserStocksApi, FetchUserOrderHistoryApi } from '@/shared/services/stock/fetch-stocks-api';
 import { useGetWatchlist, useWatchlistMutation } from '@shared/hooks/useWatchlist';
 import { getStockHoldings } from '@/shared/services/portfolio/portfolio-api';
-import { socket } from '@socket';
+import { useLivePrices } from '../hooks/useLivePrices';
 
 import { Pagination } from '@shared/components/pagination/Pagination';
 import StockTable from '../components/StockTable';
@@ -16,8 +16,7 @@ import MarketMovers from '../components/MarketMovers';
 import RecentActivity from '../components/RecentActivity';
 import { OrderHistoryTable } from '../components/OrderHistoryTable';
 
-import type { UserStockFilters, StockListResponse } from '@/shared/services/stock/fetch-stocks-api';
-import type { Stock } from '@shared/components/interfaces/IStockTable';
+import type { UserStockFilters } from '@/shared/services/stock/fetch-stocks-api';
 import type { DashboardTab } from '../types/stock-dashboard.types';
 import { usePremiumModalStore } from '@stores/user/PremiumModalStore';
 
@@ -29,7 +28,6 @@ const TABS: DashboardTab[] = [
 
 const StockDashboardPage = () => {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState('all');
   const { onOpen: openPremiumModal } = usePremiumModalStore();
@@ -62,12 +60,13 @@ const StockDashboardPage = () => {
 
   const { add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistMutation(openPremiumModal);
 
-  const stocks = useMemo(() => {
+  const listedStocks = useMemo(() => {
     if (activeTab === 'watchlist') {
       return watchlistResponse?.data ?? [];
     }
     return stocksResponse?.data?.data ?? [];
   }, [stocksResponse, watchlistResponse, activeTab]);
+  const stocks = useLivePrices(listedStocks);
 
   const watchlistSymbols = useMemo(() => {
 
@@ -103,34 +102,6 @@ const StockDashboardPage = () => {
   const handleNavigate = (symbol: string) => {
     navigate({ to: '/user/stocks/$symbol', params: (prev: Record<string, string>) => ({ ...prev, symbol }) });
   };
-
-  const filtersRef = useRef(filters);
-  useEffect(() => { filtersRef.current = filters; }, [filters]);
-
-  useEffect(() => {
-    const handleStockUpdate = (trade: Pick<Stock, 'symbol' | 'price'>) => {
-      queryClient.setQueryData<StockListResponse>(
-        ['user-stocks', filtersRef.current],
-        (old) => {
-          if (!old || !old.data?.data) return old;
-          return {
-            ...old,
-            data: {
-              ...old.data,
-              data: old.data.data.map((stock: Stock) =>
-                stock.symbol === trade.symbol
-                  ? { ...stock, price: trade.price }
-                  : stock
-              ),
-            },
-          };
-        }
-      );
-    };
-
-    socket.on('stock-update', handleStockUpdate);
-    return () => { socket.off('stock-update', handleStockUpdate); };
-  }, [queryClient]);
 
   return (
     <div

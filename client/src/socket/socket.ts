@@ -1,77 +1,62 @@
-import { io, Socket } from 'socket.io-client';
+import { socket } from "./index";
 
+type Listener = (...args: unknown[]) => void;
+
+/** Live price subscriptions on the shared socket. */
 class SocketService {
-  private socket: Socket | null = null;
-  private url = import.meta.env.VITE_SOCKET_URL
+  /** How many components use each subscription, so that one leaving does not stop the others. */
+  private subscriptions = new Map<string, { event: string; payload: unknown; users: number }>();
 
-  connect() {
-    if (!this.socket) {
-      let socketUrl = this.url || 'http://localhost:9000';
-      if (socketUrl.endsWith('/api')) {
-        socketUrl = socketUrl.slice(0, -4);
+  constructor() {
+    // The server forgets its subscribers when the connection drops.
+    socket.on("connect", () => {
+      for (const { event, payload } of this.subscriptions.values()) {
+        socket.emit(event, payload);
       }
-      if (socketUrl.endsWith('/api/')) {
-        socketUrl = socketUrl.slice(0, -5);
-      }
-
-      this.socket = io(socketUrl, {
-        withCredentials: true,
-        reconnection: true,
-        reconnectionAttempts: 5,
-        reconnectionDelay: 1000,
-      });
-
-      this.socket.on('connect', () => {
-        console.log('Connected to WebSocket server');
-      });
-
-      this.socket.on('disconnect', () => {
-        console.log('Disconnected from WebSocket server');
-      });
-    }
-  }
-
-  disconnect() {
-    if (this.socket) {
-      this.socket.disconnect();
-      this.socket = null;
-    }
+    });
   }
 
   subscribeToSymbol(symbol: string) {
-    if (this.socket) {
-      this.socket.emit('subscribe', symbol);
-    }
+    this.subscribe("subscribe", symbol);
   }
 
   unsubscribeFromSymbol(symbol: string) {
-    if (this.socket) {
-      this.socket.emit('unsubscribe', symbol);
-    }
+    this.unsubscribe("subscribe", symbol);
   }
 
   subscribeToCandle(symbol: string, timeframe: string) {
-    if (this.socket) {
-      this.socket.emit('subscribe-candle', { symbol, timeframe });
-    }
+    this.subscribe("subscribe-candle", { symbol, timeframe });
   }
 
   unsubscribeFromCandle(symbol: string, timeframe: string) {
-    if (this.socket) {
-      this.socket.emit('unsubscribe-candle', { symbol, timeframe });
-    }
+    this.unsubscribe("subscribe-candle", { symbol, timeframe });
   }
 
-  on(event: string, callback: (...args: unknown[]) => void) {
-    if (this.socket) {
-      this.socket.on(event, callback);
-    }
+  on(event: string, callback: Listener) {
+    socket.on(event, callback);
   }
 
-  off(event: string, callback: (...args: unknown[]) => void) {
-    if (this.socket) {
-      this.socket.off(event, callback);
+  off(event: string, callback: Listener) {
+    socket.off(event, callback);
+  }
+
+  private subscribe(event: string, payload: unknown) {
+    const key = event + JSON.stringify(payload);
+    const current = this.subscriptions.get(key);
+    if (current) {
+      current.users++;
+      return;
     }
+    this.subscriptions.set(key, { event, payload, users: 1 });
+    if (socket.connected) socket.emit(event, payload);
+  }
+
+  private unsubscribe(event: string, payload: unknown) {
+    const key = event + JSON.stringify(payload);
+    const current = this.subscriptions.get(key);
+    if (!current || --current.users > 0) return;
+    this.subscriptions.delete(key);
+    if (socket.connected) socket.emit(`un${event}`, payload);
   }
 }
 
