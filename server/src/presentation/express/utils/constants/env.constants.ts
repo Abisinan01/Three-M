@@ -18,6 +18,7 @@ function requireEnv(name: string): string {
 
 export const env = {
   PORT: Number(process.env.PORT) || 9001,
+  TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS) || 0,
   REDIS_PORT: Number(process.env.REDIS_PORT) || 6379,
 
   MONGO_URI: requireEnv("MONGO_URI"),

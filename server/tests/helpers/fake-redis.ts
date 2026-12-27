@@ -43,6 +43,27 @@ class FakeRedis {
     return "OK";
   }
 
+  multi() {
+    const steps: (() => unknown)[] = [];
+    const chain = {
+      set: (key: string, value: unknown, _ex: "EX", seconds: number, _nx: "NX") => {
+        steps.push(() => (this.read(key) ? null : this.setex(key, seconds, String(value))));
+        return chain;
+      },
+      incr: (key: string) => {
+        steps.push(() => {
+          const entry = this.read(key) ?? { value: "0" };
+          entry.value = String(Number(entry.value) + 1);
+          this.store.set(key, entry);
+          return Number(entry.value);
+        });
+        return chain;
+      },
+      exec: async () => steps.map((step) => [null, step()]),
+    };
+    return chain;
+  }
+
   async expire(key: string, seconds: number | string) {
     const entry = this.read(key);
     if (!entry) return 0;
