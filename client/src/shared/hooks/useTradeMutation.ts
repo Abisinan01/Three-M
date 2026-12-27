@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { StockApiService } from "@shared/services/stock/stock-api";
 import type { BuyOrderRequest, SellOrderRequest, LimitBuyOrderRequest, LimitSellOrderRequest, OrderResponse } from "@shared/types/stock/stock.types";
+import { refreshAccount } from "@utils/refresh-account";
 import { toast } from "sonner";
 import { usePremiumModalStore } from "@stores/user/PremiumModalStore";
 
@@ -8,10 +9,8 @@ export const useTradeMutation = () => {
   const queryClient = useQueryClient();
   const { onOpen: openPremiumModal } = usePremiumModalStore();
 
-  const invalidateTradeQueries = () => {
-    queryClient.invalidateQueries({ queryKey: ["userWallet"] });
-    queryClient.invalidateQueries({ queryKey: ["portfolio"] });
-  };
+  // Market orders are filled a moment later; useNotificationSocket refreshes again then.
+  const invalidateTradeQueries = () => refreshAccount(queryClient);
 
   const handleTradeError = (error: unknown, defaultMessage: string) => {
     const apiError = error as { response?: { status?: number; data?: { message?: string } }; message?: string };
@@ -27,10 +26,10 @@ export const useTradeMutation = () => {
     mutationFn: (data) => StockApiService.buyOrder(data),
     onSuccess: (response) => {
       if (response.success) {
-        toast.success(response.message || "Buy order executed successfully");
+        toast.success(response.message || "Buy order placed");
         invalidateTradeQueries();
       } else {
-        toast.error(response.message || "Failed to execute buy order");
+        toast.error(response.message || "Failed to place buy order");
       }
     },
     onError: (error: unknown) => handleTradeError(error, "An error occurred during the trade"),
@@ -40,10 +39,10 @@ export const useTradeMutation = () => {
     mutationFn: (data) => StockApiService.sellOrder(data),
     onSuccess: (response) => {
       if (response.success) {
-        toast.success(response.message || "Sell order executed successfully");
+        toast.success(response.message || "Sell order placed");
         invalidateTradeQueries();
       } else {
-        toast.error(response.message || "Failed to execute sell order");
+        toast.error(response.message || "Failed to place sell order");
       }
     },
     onError: (error: unknown) => handleTradeError(error, "An error occurred during the trade"),

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StockApiService } from "@shared/services/stock/stock-api";
+import { refreshAccount } from "@utils/refresh-account";
 import { toast } from "sonner";
 
 export const usePendingOrders = (symbol?: string) => {
@@ -19,11 +20,9 @@ export const useCancelLimitOrder = () => {
   return useMutation({
     mutationFn: ({ symbol, orderId }: { symbol: string; orderId: string }) =>
       StockApiService.cancelLimitOrder(symbol, orderId),
-    onSuccess: (_, variables) => {
+    onSuccess: () => {
       toast.success("Limit order cancelled");
-      queryClient.invalidateQueries({ queryKey: ["pendingOrders"] });
-      queryClient.invalidateQueries({ queryKey: ["userWallet"] });
-      queryClient.invalidateQueries({ queryKey: ["portfolio", variables.symbol] });
+      refreshAccount(queryClient);
     },
     onError: (error: unknown) => {
       const msg = (error as { response?: { data?: { message?: string } } }).response?.data?.message || "Failed to cancel order";
