@@ -12,7 +12,7 @@ export interface IInvestmentRepository extends IBaseRepository<InvestmentEntity>
         nav: number;
         navDate: Date;
         units: number;
-    }): Promise<void>;
+    }, session: ClientSession): Promise<boolean>;
 
     countByUser(userId: string): Promise<number>;
     findByUsertotalInvestments(userId: string): Promise<number>;
@@ -22,7 +22,7 @@ export interface IInvestmentRepository extends IBaseRepository<InvestmentEntity>
     getUserInvestementSummary(userId: string): Promise<InvestmentFundDTO[]>;
     getTotalUnitsByUser(userId: string): Promise<number>;
     getTotalUnitsByUserAndScheme(userId: string, schemeCode: string): Promise<InvestmentEntity[]>
-    findGroupedInvestmentsByUser(userId: string): Promise<GroupedSchemeInvestments[] | null>;
+    findGroupedInvestmentsByUser(userId: string, session?: ClientSession): Promise<GroupedSchemeInvestments[] | null>;
     getInvestmentForRadeem(userId: string, schemeCode: string): Promise<InvestmentEntity | null>;
     redeemInvestments(
         investmentId: string,

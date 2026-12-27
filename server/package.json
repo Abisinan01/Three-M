@@ -14,6 +14,7 @@
     "start": "node -r module-alias/register dist/presentation/express/settings/server.js",
     "dev": "nodemon",
     "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
     "test:watch": "vitest",
     "test:types": "tsc -p tsconfig.test.json",
     "lint": "biome lint .",

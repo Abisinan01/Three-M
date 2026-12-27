@@ -77,7 +77,14 @@ export class ConfirmBuySignalUseCase implements IConfirmBuySignalUseCase {
 
         const { userId } = order;
         const signal = await this._signalRepository.findById(order.signalId);
-        if (!signal) throw new NotFoundError(SuccessMessages.ALGO.SIGNAL_NOT_FOUND);
+        if (
+            !signal ||
+            signal.userId !== userId ||
+            signal.symbol !== order.symbol ||
+            signal.action !== "BUY"
+        ) {
+            throw new NotFoundError(SuccessMessages.ALGO.SIGNAL_NOT_FOUND);
+        }
 
         if (signal.status !== SignalStatus.PENDING) {
             throw new ValidationError("This signal has already been processed.");
@@ -102,6 +109,11 @@ export class ConfirmBuySignalUseCase implements IConfirmBuySignalUseCase {
 
         try {
             session.startTransaction();
+
+            const current = await this._signalRepository.findById(order.signalId, session);
+            if (current?.status !== SignalStatus.PENDING) {
+                throw new ValidationError("This signal has already been processed.");
+            }
 
             const user = await this._userRepository.findById(order.userId);
             if (!user) throw new NotFoundError(ErrorMessages.USER.NOT_FOUND);
@@ -181,7 +193,7 @@ export class ConfirmBuySignalUseCase implements IConfirmBuySignalUseCase {
 
             marketOrder.updateFilledQty(
                 execution.filledQty,
-                execution.totalValue
+                execution.avgPrice
             );
             marketOrder.markFilled();
 
@@ -242,6 +254,9 @@ export class ConfirmBuySignalUseCase implements IConfirmBuySignalUseCase {
 
             newTransaction.markSuccess();
             await this._transactionRepository.updateStatus(newTransaction.id as string, TransactionStatus.SUCCESSFUL, session);
+
+            signal.approve();
+            await this._signalRepository.update(signal.id as string, signal, session);
 
             await session.commitTransaction();
 

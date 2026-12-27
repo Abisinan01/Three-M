@@ -131,7 +131,7 @@ export class ConfirmBotBuyOrderUseCase implements IConfirmBotBuyOrderUseCase {
                 isAlgoTrade: false,
             });
 
-            marketOrder.updateFilledQty(quantity, totalValue);
+            marketOrder.updateFilledQty(quantity, marketPrice);
             marketOrder.markFilled();
 
             const newOrder = await this._orderRepository.createOrder(marketOrder, session);

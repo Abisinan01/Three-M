@@ -74,7 +74,14 @@ export class ConfirmSellSignalUseCase implements IConfirmSellSignalUseCase {
 
         const { userId } = order;
         const signal = await this._signalRepository.findById(order.signalId);
-        if (!signal) throw new NotFoundError(SuccessMessages.ALGO.SIGNAL_NOT_FOUND);
+        if (
+            !signal ||
+            signal.userId !== userId ||
+            signal.symbol !== order.symbol ||
+            signal.action !== "SELL"
+        ) {
+            throw new NotFoundError(SuccessMessages.ALGO.SIGNAL_NOT_FOUND);
+        }
 
         if (signal.status !== SignalStatus.PENDING) {
             throw new ValidationError("This signal has already been processed.");
@@ -98,6 +105,11 @@ export class ConfirmSellSignalUseCase implements IConfirmSellSignalUseCase {
 
         try {
             session.startTransaction();
+
+            const current = await this._signalRepository.findById(order.signalId, session);
+            if (current?.status !== SignalStatus.PENDING) {
+                throw new ValidationError("This signal has already been processed.");
+            }
 
 
             const user = await this._userRepository.findById(userId);
@@ -180,7 +192,7 @@ export class ConfirmSellSignalUseCase implements IConfirmSellSignalUseCase {
                 isAlgoTrade: true,
             });
 
-            marketOrder.updateFilledQty(execution.filledQty, execution.totalValue);
+            marketOrder.updateFilledQty(execution.filledQty, execution.avgPrice);
             marketOrder.markFilled();
 
             const newOrder = await this._orderRepository.createOrder(marketOrder, session);

@@ -41,92 +41,97 @@ export class ExecuteLimitBuyOrderUseCase implements IExecuteLimitBuyOrderUseCase
 
     async execute(orderId: string): Promise<void> {
 
-        const order = await this._orderRepository.findById(orderId);
-        if (!order) return;
-        if (order.status !== OrderStatus.PENDING) return;
-        if (order.side !== OrderSide.BUY) return;
+        const queuedOrder = await this._orderRepository.findById(orderId);
+        if (!queuedOrder) return;
+        if (queuedOrder.status !== OrderStatus.PENDING) return;
+        if (queuedOrder.side !== OrderSide.BUY) return;
 
-        const latestQuote = await this._marketDataProvider.getLatestQuote(order.symbol);
+        const latestQuote = await this._marketDataProvider.getLatestQuote(queuedOrder.symbol);
         const currentPrice = latestQuote?.price;
 
-        const triggerPrice = order.limitPrice ?? order.price;
+        const triggerPrice = queuedOrder.limitPrice ?? queuedOrder.price;
         if (!currentPrice || currentPrice > Number(triggerPrice)) {
             return;
         }
 
         const session = await mongoose.startSession();
         try {
-            session.startTransaction();
+            // The transaction is retried when another request changes the same wallet.
+            const filled = await session.withTransaction(async () => {
+                // Read again: the order may have been filled or cancelled in the meantime.
+                const order = await this._orderRepository.findById(orderId, session);
+                if (order?.status !== OrderStatus.PENDING) return false;
 
-            const user = await this._userRepository.findById(order.userId);
-            if (!user) throw new NotFoundError(ErrorMessages.USER.NOT_FOUND);
+                const user = await this._userRepository.findById(order.userId, session);
+                if (!user) throw new NotFoundError(ErrorMessages.USER.NOT_FOUND);
 
-            const execution = {
-                filledQty: order.quantity,
-                avgPrice: currentPrice,
-                totalValue: currentPrice * order.quantity,
-            };
+                const execution = {
+                    filledQty: order.quantity,
+                    avgPrice: currentPrice,
+                    totalValue: currentPrice * order.quantity,
+                };
 
-            const reservedValue = order.price * order.quantity;
-            const refundAmount = reservedValue - execution.totalValue;
+                const reservedValue = order.price * order.quantity;
+                const refundAmount = reservedValue - execution.totalValue;
 
-            const newTransaction = await this._transactionService.createStockTransaction(
-                user,
-                execution.totalValue,
-                TransactionTypes.BUY,
-                order.id as string,
-                session
-            );
+                const newTransaction = await this._transactionService.createStockTransaction(
+                    user,
+                    execution.totalValue,
+                    TransactionTypes.BUY,
+                    order.id as string,
+                    session
+                );
 
-            const wallet = await this._walletRepository.findOne({ userId: order.userId as string });
-            if (!wallet) throw new NotFoundError(ErrorMessages.WALLET.NOT_FOUND);
+                const wallet = await this._walletRepository.findByUserId(order.userId, session);
+                if (!wallet) throw new NotFoundError(ErrorMessages.WALLET.NOT_FOUND);
 
-            if (refundAmount > 0) {
-                await this._walletService.credit(wallet, refundAmount, session);
-            } else if (refundAmount < 0) {
-                await this._walletService.debit(wallet, Math.abs(refundAmount), session);
-            }
+                if (refundAmount > 0) {
+                    await this._walletService.credit(wallet, refundAmount, session);
+                } else if (refundAmount < 0) {
+                    await this._walletService.debit(wallet, Math.abs(refundAmount), session);
+                }
 
-            order.updateFilledQty(execution.filledQty, execution.avgPrice);
-            order.markFilled();
-            await this._orderRepository.update(order.id as string, order, session);
+                order.updateFilledQty(execution.filledQty, execution.avgPrice);
+                order.markFilled();
+                await this._orderRepository.update(order.id as string, order, session);
 
-            const trade = TradeEntity.create({
-                userId: order.userId,
-                orderId: order.id as string,
-                symbol: order.symbol,
-                price: execution.avgPrice,
-                quantity: execution.filledQty,
-                side: OrderSide.BUY,
-                isAlgoTrade: order.isAlgoTrade ?? false,
+                const trade = TradeEntity.create({
+                    userId: order.userId,
+                    orderId: order.id as string,
+                    symbol: order.symbol,
+                    price: execution.avgPrice,
+                    quantity: execution.filledQty,
+                    side: OrderSide.BUY,
+                    isAlgoTrade: order.isAlgoTrade ?? false,
+                });
+                await this._tradeRepository.create(trade, session);
+
+                const stock = await this._stockRepository.findBySymbol(order.symbol);
+                if (!stock) throw new NotFoundError(ErrorMessages.STOCKS.NOT_FOUND);
+
+                await this._portfolioService.updateOrCreatePortfolio(
+                    order.userId,
+                    stock.id as string,
+                    AssetType.STOCK,
+                    execution.filledQty,
+                    execution.avgPrice,
+                    session
+                );
+
+                await this._transactionService.markSuccess(newTransaction, session);
+
+                return true;
             });
-            await this._tradeRepository.create(trade, session);
-
-            const stock = await this._stockRepository.findBySymbol(order.symbol);
-            if (!stock) throw new NotFoundError(ErrorMessages.STOCKS.NOT_FOUND);
-
-            await this._portfolioService.updateOrCreatePortfolio(
-                order.userId,
-                stock.id as string,
-                AssetType.STOCK,
-                execution.filledQty,
-                execution.avgPrice,
-                session
-            );
-
-            await this._transactionService.markSuccess(newTransaction, session);
+            if (!filled) return;
 
             await this._createNotification.execute({
-                userId: order.userId,
+                userId: queuedOrder.userId,
                 type: NotificationType.INFO,
                 title: "Limit Order Executed",
-                message: `Your buy order for ${order.quantity} ${order.symbol} at Rs.${execution.avgPrice.toFixed(2)} has been executed.`
+                message: `Your buy order for ${queuedOrder.quantity} ${queuedOrder.symbol} at Rs.${currentPrice.toFixed(2)} has been executed.`
             });
 
-            await session.commitTransaction();
-
         } catch (error) {
-            await session.abortTransaction();
             console.error(`[ExecuteLimitBuyOrder] Failed for order ${orderId}:`, error);
             throw error;
         } finally {

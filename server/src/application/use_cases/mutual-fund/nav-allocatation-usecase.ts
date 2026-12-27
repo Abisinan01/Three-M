@@ -1,7 +1,7 @@
 import { inject, injectable } from "inversify";
 import { INavAllocateUseCase } from "./interfaces/nav-allocate-usecase.interface";
 import { IInvestmentRepository } from "@application/interfaces/repositories/feature/investment-repository.interface";
-import { getNavDate, isSameDate } from "@shared/utils/mutual-fund/nav-allocation-utils";
+import { getDateInIndia } from "@shared/utils/mutual-fund/nav-allocation-utils";
 import { InvestmentEntity } from "@domain/entities/mutual-fund/investment.entity";
 import { ISipInstallmentRepository } from "@application/interfaces/repositories/feature/sip-intallment-repository.interface";
 import { InvestmentType } from "@domain/enum/funds/investment.enums";
@@ -32,54 +32,51 @@ export class NavAllocateUseCase implements INavAllocateUseCase {
         for (const investment of investments) {
             const session = await mongoose.startSession();
             try {
+                // The first NAV on or after the investment day: none is published at weekends and on holidays.
+                const investedOn = getDateInIndia(investment.createdAt);
+                const navs = await this._navProvider.fetchNavHistories(investment.schemeCode);
+                const [nav] = navs
+                    .filter((item) => item.navDate >= investedOn)
+                    .sort((a, b) => a.navDate.localeCompare(b.navDate));
+                if (!nav) {
+                    logger.info(`No NAV published since ${investedOn} for scheme ${investment.schemeCode}`);
+                    continue;
+                }
+
+                const fund = await this._mutualFundRepository.findBySchemeCode(investment.schemeCode);
+                if (!fund) {
+                    throw new Error(`Fund not found for scheme code: ${investment.schemeCode}`);
+                }
+
+                const allotted = InvestmentEntity.allotNav(investment, {
+                    nav: nav.nav,
+                    navDate: new Date(nav.navDate),
+                });
+
                 await session.withTransaction(async () => {
-                    const navDate = getNavDate(investment.createdAt);
-                    console.log("nav: ", navDate);
-                    
-
-                    const latestNav = await this._navProvider.fetchNavHistories(investment.schemeCode);
-
-                    const navForDate = isSameDate(new Date(latestNav[0].navDate), navDate)//check today NAV value is available
-                    if (!navForDate) {
-                        logger.info(`No NAV found for date ${navDate}`);
-                        return;
-                    }
-
-                    const updatedInvestment = InvestmentEntity.allotNav(
-                        investment,
-                        {
-                            nav: Number(latestNav[0].nav),
-                            navDate: new Date(latestNav[0].navDate),
-                        }
-                    );
-
-                    const fund = await this._mutualFundRepository.findBySchemeCode(investment.schemeCode);
-                    if (!fund) {
-                        throw new Error(`Fund not found for scheme code: ${investment.schemeCode}`);
-                    }
+                    const isAllotted = await this._investmentRepository.allotNav({
+                        investmentId: investment.id as string,
+                        nav: allotted.nav as number,
+                        navDate: allotted.navDate as Date,
+                        units: allotted.units as number,
+                    }, session);
+                    if (!isAllotted) return; // Another run got there first.
 
                     if (investment.investmentType === InvestmentType.SIP) {
                         await this._sipInstallmentRepository.updateInstallment(
                             investment.sipInstallmentId as string,
-                            Number(updatedInvestment.units),
-                            Number(updatedInvestment.nav),
+                            allotted.units as number,
+                            allotted.nav as number,
                             session
                         );
                     }
-
-                    await this._investmentRepository.allotNav({
-                        investmentId: investment.id as string,
-                        nav: latestNav[0].nav,
-                        navDate: new Date(latestNav[0].navDate),
-                        units: Number(updatedInvestment.units),
-                    });
 
                     await this._portfolioService.updateOrCreatePortfolio(
                         investment.userId,
                         fund.id as string,
                         AssetType.MUTUAL_FUND,
                         investment.amount,
-                        updatedInvestment.nav as number,
+                        allotted.nav as number,
                         session
                     );
                 });

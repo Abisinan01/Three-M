@@ -115,16 +115,13 @@ export class WalletEntity {
   }
 
 
+  /** The limit applies to top-ups. Sale proceeds and refunds are always paid out. */
   canCredit(amount: number): boolean {
     return this._balance + amount <= WalletEntity.MAX_BALANCE;
   }
 
   credit(amount: number) {
     if (amount <= 0) throw new ValidationError("Credit amount must be positive");
-
-    if (!this.canCredit(amount)) {
-      throw new ValidationError("Wallet balance cannot exceed ₹100,000.");
-    }
 
     this._balance += amount;
     this._updatedAt = new Date();
