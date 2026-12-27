@@ -1,8 +1,10 @@
 import type { JwtPayload } from "@domain/types/jwt-payload.type";
+import { Role } from "@domain/enum/users/user-role.enum";
+import { ErrorMessages } from "@shared/constants/error.messages";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { env } from "../utils/constants/env.constants";
-import { UnauthorizedError } from "../utils/error-handling";
+import { ForbiddenError, UnauthorizedError } from "../utils/error-handling";
 import { injectable } from "inversify";
 
 @injectable()
@@ -19,6 +21,11 @@ export class AdminAuthMiddleware {
         accessToken,
         env.ACCESS_SECRET
       ) as JwtPayload;
+
+      // User and admin tokens share a secret, so a valid signature is not enough.
+      if (decoded.role !== Role.ADMIN) {
+        throw new ForbiddenError(ErrorMessages.AUTH.FORBIDDEN);
+      }
 
       req.user = decoded;
       next();
