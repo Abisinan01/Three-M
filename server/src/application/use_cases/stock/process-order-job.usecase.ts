@@ -1,4 +1,10 @@
 import { inject, injectable } from "inversify";
+import mongoose from "mongoose";
+import { NotificationType } from "@domain/entities/notification/enums/notification-type.enums";
+import { NOTIFICATION_TYEPS } from "@infrastructure/inversify_di/features/notification/notification.type";
+import { ICreateNotificationUseCase } from "@application/use_cases/notification/interfaces/create-notification-usecase.interface";
+import { OrderStatus } from "@domain/entities/stock/enum/order-status.enum";
+import { logger } from "@infrastructure/providers/logger/pino.logger";
 import { STOCK_TYPES } from "@infrastructure/inversify_di/features/stock/stock.types";
 import { ADMIN_TYPES } from "@infrastructure/inversify_di/features/admin/admin.types";
 import { IOrderRepository } from "@application/interfaces/repositories/stock/order-repository.interface";
@@ -19,9 +25,10 @@ export class ProcessOrderJobUseCase implements IProcessOrderJobUseCase {
         @inject(STOCK_TYPES.ExecuteLimitSellOrderUseCase) private readonly _executeLimitSellOrder: IExecuteLimitSellOrderUseCase,
         @inject(STOCK_TYPES.ExecuteMarketBuyOrderUseCase) private readonly _executeMarketBuyOrder: IExecuteMarketBuyOrderUseCase,
         @inject(STOCK_TYPES.ExecuteMarketSellOrderUseCase) private readonly _executeMarketSellOrder: IExecuteMarketSellOrderUseCase,
+        @inject(NOTIFICATION_TYEPS.CreateNotificationUseCase) private readonly _createNotification: ICreateNotificationUseCase,
     ) {}
 
-    async execute(jobName: string, orderId: string): Promise<void> {
+    async execute(jobName: string, orderId: string, isLastAttempt = false): Promise<void> {
         const log = await this._jobLogger.start(jobName, { orderId });
 
         try {
@@ -49,7 +56,36 @@ export class ProcessOrderJobUseCase implements IProcessOrderJobUseCase {
         } catch (error: unknown) {
             const message = error instanceof Error ? error.message : "Unknown error";
             await this._jobLogger.fail(log, message, 0, 1);
+            if (isLastAttempt && jobName === 'execute-market-order') await this.cancelUnfilledOrder(orderId);
             throw error;
+        }
+    }
+
+    // Nothing queues a market order again, so without this it would stay pending forever.
+    // No refund is due: a market order reserves no money.
+    private async cancelUnfilledOrder(orderId: string): Promise<void> {
+        const session = await mongoose.startSession();
+        try {
+            const cancelled = await session.withTransaction(async () => {
+                const order = await this._orderRepository.findById(orderId, session);
+                if (order?.status !== OrderStatus.PENDING) return null;
+
+                order.markCancelled();
+                await this._orderRepository.update(orderId, order, session);
+                return order;
+            });
+            if (!cancelled) return;
+
+            await this._createNotification.execute({
+                userId: cancelled.userId,
+                type: NotificationType.INFO,
+                title: "Market Order Cancelled",
+                message: `Your ${cancelled.side.toLowerCase()} order for ${cancelled.quantity} ${cancelled.symbol} could not be executed and was cancelled. No money or shares were taken.`,
+            });
+        } catch (error) {
+            logger.error({ error }, `[ProcessOrderJobUseCase] Could not cancel order ${orderId}`);
+        } finally {
+            await session.endSession();
         }
     }
 }

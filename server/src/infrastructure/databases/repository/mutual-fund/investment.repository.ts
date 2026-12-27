@@ -44,9 +44,9 @@ export class InvestmentRepository extends BaseRepository<InvestmentEntity, Inves
         nav: number;
         navDate: Date;
         units: number;
-    }): Promise<void> {
-        await this.model.findByIdAndUpdate(
-            data.investmentId,
+    }, session: ClientSession): Promise<boolean> {
+        const allotted = await this.model.findOneAndUpdate(
+            { _id: data.investmentId, status: InvestmentStatus.INITIATED },
             {
                 $set: {
                     nav: data.nav,
@@ -57,8 +57,10 @@ export class InvestmentRepository extends BaseRepository<InvestmentEntity, Inves
                     redeemedUnits: 0,
                     status: InvestmentStatus.ALLOTTED,
                 },
-            }
+            },
+            { session }
         );
+        return allotted !== null;
     }
 
     async findByUsertotalInvestments(userId: string): Promise<number> {
@@ -336,7 +338,7 @@ export class InvestmentRepository extends BaseRepository<InvestmentEntity, Inves
     }
 
 
-    async findGroupedInvestmentsByUser(userId: string): Promise<GroupedSchemeInvestments[]> {
+    async findGroupedInvestmentsByUser(userId: string, session?: ClientSession): Promise<GroupedSchemeInvestments[]> {
 
         const docs = await this.model.aggregate([
             {
@@ -353,17 +355,26 @@ export class InvestmentRepository extends BaseRepository<InvestmentEntity, Inves
             {
                 $group: {
                     _id: "$schemeCode",
-                    totalUnits: { $sum: "$units" },
-                    totalInvestment: { $sum: "$amount" },
+                    // Only what is still held, so partly redeemed investments count in part.
+                    totalUnits: { $sum: "$remainingUnits" },
+                    totalInvestment: {
+                        $sum: {
+                            $cond: [
+                                { $gt: ["$units", 0] },
+                                { $multiply: ["$amount", { $divide: ["$remainingUnits", "$units"] }] },
+                                0,
+                            ],
+                        },
+                    },
                     investments: { $push: "$$ROOT" }
                 }
             }, { $sort: { createdAt: 1 } },
-        ]);
+        ]).session(session ?? null);
 
         return docs.map(doc => ({
             schemeCode: doc._id,
-            totalUnits: doc.totalUnits,
-            totalInvestment: doc.totalInvestment,
+            totalUnits: Number(doc.totalUnits.toFixed(4)),
+            totalInvestment: Number(doc.totalInvestment.toFixed(2)),
             investments: doc.investments.map((inv: InvestmentDocument) => this.mapper.toDomain(inv))
         }));
     }

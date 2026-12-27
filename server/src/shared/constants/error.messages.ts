@@ -13,6 +13,7 @@ export const ErrorMessages = {
         REFRESH_TOKEN_EXPIRED: "Invalid or expired refresh token",
         REFRESH_TOKEN_NOT_FOUND: "Refresh token not found or already revoked",
         RATE_LIMIT_MESSAGE: "Please wait 30 seconds before requesting another OTP",
+        TOO_MANY_ATTEMPTS: "Too many attempts. Please try again later",
         MAX_RESEND_REACHED: "Maximum resend attempts reached",
         EMAIL_NOT_VERIFIED: "Email not verified",
         EMAIL_NOT_VERIFIED_BY_GOOGLE: "Email not verified by Google",
@@ -53,13 +54,14 @@ export const ErrorMessages = {
     },
     PAYMENT: {
         WALLET_NOT_FOUND: "Wallet not found",
-        WALLET_BALANCE_EXCEEDED: "Wallet balance cannot exceed ₹50,000",
+        WALLET_BALANCE_EXCEEDED: "Wallet balance cannot exceed ₹1,00,000",
         INSUFFICIENT_BALANCE: "Insufficient balance",
         TRANSACTION_FAILED: "Transaction verification failed",
         EXTERNAL_VERIFICATION_ONLY: "External transaction only allowed to verify",
-        LIMIT_EXCEEDED: "Transaction amount exceeds the allowed limit of ₹10,000",
+        LIMIT_EXCEEDED: "Transaction amount exceeds the allowed limit of ₹1,00,000",
         INVALID_AMOUNT: "Invalid amount",
         PAYMENT_NOT_SUCCESSFUL: "Payment not successful",
+        INVALID_PURPOSE: "Unsupported payment purpose",
         INVALID_PAYMENT_METADATA: "Invalid payment metadata",
     },
     TRANSACTIONS: {
@@ -84,6 +86,7 @@ export const ErrorMessages = {
         ALREADY_COMPLETED: "Cannot pause completed SIP",
         ONLY_ACTIVE_SIP: "Only active SIP can be paused",
         INVALID_STATE_RESUME: "Invalid SIP state for resume",
+        INSTALLMENT_ALREADY_PAID: "SIP installment is already paid",
         EXISTING_INSTALLMENTS: "Please redeem your existing installments first before cancelling the SIP.",
     },
     EXPENSE_TRACKER: {

@@ -20,8 +20,11 @@ export abstract class BaseRepository<TDomain, TDocument>
     }
   }
 
-  async findById(id: string, _session?: ClientSession): Promise<TDomain | null> {
-    const doc = await this.model.findById(id).exec();
+  async findById(id: string, session?: ClientSession): Promise<TDomain | null> {
+    const query = this.model.findById(id);
+    if (session) query.session(session);
+
+    const doc = await query.exec();
     return doc ? this.mapper.toDomain(doc) : null;
   }
 

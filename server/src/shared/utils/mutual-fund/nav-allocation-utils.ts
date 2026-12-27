@@ -1,13 +1,4 @@
-export function getNavDate(createdAt: Date): Date {
-    const date = new Date(createdAt);
-    date.setHours(0, 0, 0, 0);
-    return date;
-}
-
-export function isSameDate(a: Date, b: Date): boolean {
-    return (
-        a.getFullYear() === b.getFullYear() &&
-        a.getMonth() === b.getMonth() &&
-        a.getDate() === b.getDate()
-    );
+/** Calendar date in India as YYYY-MM-DD, the format NAV dates use, whatever the server's time zone. */
+export function getDateInIndia(date: Date): string {
+    return date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }

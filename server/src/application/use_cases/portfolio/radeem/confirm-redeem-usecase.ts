@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { IConfirmRedeemUseCase } from "../interfaces/confirm-redeem-usecase.interface";
 import { ConfirmRedeemDTO } from "@application/dto/portfolio/confirm-radeem-dto";
@@ -55,12 +56,6 @@ export class ConfirmRedeemUseCase implements IConfirmRedeemUseCase {
                 break;
         };
 
-        const groupedInvestment = await this._investmentRepository.findGroupedInvestmentsByUser(data.userId) ?? [];
-        const investment = groupedInvestment.find(investment => investment.schemeCode === data.schemeCode);
-        if (!investment || investment.totalUnits <= 0) {
-            throw new ConflictError(ErrorMessages.MUTUAL_FUND.NO_REDEEMABLE_UNITS);
-        }
-
         const navHistory = await this._navProvider.fetchNavHistories(data.schemeCode);
         const latestNav = navHistory?.[0]?.nav;
 
@@ -70,101 +65,107 @@ export class ConfirmRedeemUseCase implements IConfirmRedeemUseCase {
 
 
         const session = await mongoose.startSession();
-        session.startTransaction();
 
         try {
-            let unitsToRedeem: number;
-
-            if (!data.amount && !data.units) {
-                unitsToRedeem = investment.totalUnits;
-            } else if (data.amount) {
-                unitsToRedeem = Number((Number(data.amount) / latestNav).toFixed(4));
-            } else {
-                unitsToRedeem = Number(Number(data.units).toFixed(4));
-            }
-
-            if (unitsToRedeem <= 0 || unitsToRedeem > investment.totalUnits) {
-                throw new ConflictError(ErrorMessages.MUTUAL_FUND.INVALID_REDEEM_REQUEST);
-            }
-
-            let remainingUnitsToRedeem = unitsToRedeem;
-
-            const fifoInvestments = investment.investments.sort(
-                (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
-            );
-
-            for (const inv of fifoInvestments) {
-                if (remainingUnitsToRedeem <= 0) break;
-
-                const redeemableUnits = Math.min(
-                    inv.remainingUnits as number,
-                    remainingUnitsToRedeem,
-                );
-
-                const updated = inv.redeemUnits(
-                    inv.remainingUnits as number,
-                    inv.redeemedUnits,
-                    redeemableUnits,
-                    Number((redeemableUnits * latestNav).toFixed(2)),
-                );
-
-                remainingUnitsToRedeem = Number((remainingUnitsToRedeem - redeemableUnits).toFixed(4));
-                await this._investmentRepository.redeemInvestments(
-                    inv.id as string,
-                    updated,
-                    session,
-                );
-            }
-
-            if (remainingUnitsToRedeem !== 0) {
-                throw new ConflictError(ErrorMessages.MUTUAL_FUND.REDEMPTION_FAILED);
-            }
-
-            const redeemAmount = Number((unitsToRedeem * latestNav).toFixed(2));
-
-            const transaction = TransactionEntity.create({
-                userCode: user.userCode,
-                userId: user.id as string,
-                amount: redeemAmount,
-                currency: CurrencyTypes.INR,
-                type: TransactionTypes.REDEMPTION,
-                status: TransactionStatus.SUCCESSFUL,
-                referenceType: TransactionReferenceType.REDEMPTION,
-            })
-
-            await this._transactionRepository.create(transaction, session);
-
-            await this._walletRepository.credit(
-                data.userId,
-                redeemAmount,
-                session
-            );
-
-            const portfolio = await this._portfolioRepository.findByUserIdAndSymbol(
-                data.userId,
-                fund.id as string,
-                session
-            );
-
-            if (portfolio) {
-                const currentUnits = portfolio.units ?? 0;
-                const newUnits = Number((currentUnits - unitsToRedeem).toFixed(4));
-
-                if (newUnits <= 0) {
-                    portfolio.closePortfolio();
-                } else {
-                    const ratio = unitsToRedeem / currentUnits;
-                    const amountToReduce = portfolio.investedAmount * ratio;
-                    const newInvestedAmount = portfolio.investedAmount - amountToReduce;
-
-                    portfolio.updateQuantityAndPrice(newUnits, portfolio.avgPrice, newInvestedAmount);
+            await session.withTransaction(async () => {
+                const groupedInvestment = await this._investmentRepository.findGroupedInvestmentsByUser(data.userId, session) ?? [];
+                const investment = groupedInvestment.find(investment => investment.schemeCode === data.schemeCode);
+                if (!investment || investment.totalUnits <= 0) {
+                    throw new ConflictError(ErrorMessages.MUTUAL_FUND.NO_REDEEMABLE_UNITS);
                 }
-                await this._portfolioRepository.update(portfolio.id as string, portfolio, session);
-            }
 
-            await session.commitTransaction();
+                let unitsToRedeem: number;
+
+                if (!data.amount && !data.units) {
+                    unitsToRedeem = investment.totalUnits;
+                } else if (data.amount) {
+                    unitsToRedeem = Number((Number(data.amount) / latestNav).toFixed(4));
+                } else {
+                    unitsToRedeem = Number(Number(data.units).toFixed(4));
+                }
+
+                if (unitsToRedeem <= 0 || unitsToRedeem > investment.totalUnits) {
+                    throw new ConflictError(ErrorMessages.MUTUAL_FUND.INVALID_REDEEM_REQUEST);
+                }
+
+                let remainingUnitsToRedeem = unitsToRedeem;
+                let redeemAmount = 0;
+
+                const fifoInvestments = investment.investments.sort(
+                    (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
+                );
+
+                for (const inv of fifoInvestments) {
+                    if (remainingUnitsToRedeem <= 0) break;
+
+                    const redeemableUnits = Math.min(
+                        inv.remainingUnits as number,
+                        remainingUnitsToRedeem,
+                    );
+
+                    const amount = roundToPaise(redeemableUnits * latestNav);
+                    redeemAmount = roundToPaise(redeemAmount + amount);
+
+                    const updated = inv.redeemUnits(
+                        inv.remainingUnits as number,
+                        inv.redeemedUnits,
+                        redeemableUnits,
+                        amount,
+                    );
+
+                    remainingUnitsToRedeem = Number((remainingUnitsToRedeem - redeemableUnits).toFixed(4));
+                    await this._investmentRepository.redeemInvestments(
+                        inv.id as string,
+                        updated,
+                        session,
+                    );
+                }
+
+                if (remainingUnitsToRedeem !== 0) {
+                    throw new ConflictError(ErrorMessages.MUTUAL_FUND.REDEMPTION_FAILED);
+                }
+
+                const transaction = TransactionEntity.create({
+                    userCode: user.userCode,
+                    userId: user.id as string,
+                    amount: redeemAmount,
+                    currency: CurrencyTypes.INR,
+                    type: TransactionTypes.REDEMPTION,
+                    status: TransactionStatus.SUCCESSFUL,
+                    referenceType: TransactionReferenceType.REDEMPTION,
+                })
+
+                await this._transactionRepository.create(transaction, session);
+
+                await this._walletRepository.credit(
+                    data.userId,
+                    redeemAmount,
+                    session
+                );
+
+                const portfolio = await this._portfolioRepository.findByUserIdAndSymbol(
+                    data.userId,
+                    fund.id as string,
+                    session
+                );
+
+                if (portfolio) {
+                    const currentUnits = portfolio.units ?? 0;
+                    const newUnits = Number((currentUnits - unitsToRedeem).toFixed(4));
+
+                    if (newUnits <= 0) {
+                        portfolio.closePortfolio();
+                    } else {
+                        const ratio = unitsToRedeem / currentUnits;
+                        const amountToReduce = portfolio.investedAmount * ratio;
+                        const newInvestedAmount = portfolio.investedAmount - amountToReduce;
+
+                        portfolio.updateQuantityAndPrice(newUnits, portfolio.avgPrice, newInvestedAmount);
+                    }
+                    await this._portfolioRepository.update(portfolio.id as string, portfolio, session);
+                }
+            });
         } catch (error) {
-            await session.abortTransaction();
             console.error("Confirm redeem: ", error);
             throw new AppError(ErrorMessages.MUTUAL_FUND.REDEMPTION_FAILED);
         } finally {

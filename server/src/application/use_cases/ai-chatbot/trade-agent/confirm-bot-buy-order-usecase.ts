@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { ConfirmBotOrderDTO, IConfirmBotBuyOrderUseCase } from "../interface/confirm-bot-order-usecase.interface";
 import { SUBSCRIPTION_TYPES } from "@infrastructure/inversify_di/features/subscription/subscription.types";
@@ -97,7 +98,7 @@ export class ConfirmBotBuyOrderUseCase implements IConfirmBotBuyOrderUseCase {
             if (!marketPrice || marketPrice <= 0)
                 throw new ValidationError(ErrorMessages.STOCKS.INVALID_MARKET_PRICE);
 
-            const totalValue = marketPrice * quantity;
+            const totalValue = roundToPaise(marketPrice * quantity);
 
             const wallet = await this._wallet.findByUserId(userId, session);
             if (!wallet) throw new NotFoundError(ErrorMessages.WALLET.NOT_FOUND);
@@ -131,7 +132,7 @@ export class ConfirmBotBuyOrderUseCase implements IConfirmBotBuyOrderUseCase {
                 isAlgoTrade: false,
             });
 
-            marketOrder.updateFilledQty(quantity, totalValue);
+            marketOrder.updateFilledQty(quantity, marketPrice);
             marketOrder.markFilled();
 
             const newOrder = await this._orderRepository.createOrder(marketOrder, session);

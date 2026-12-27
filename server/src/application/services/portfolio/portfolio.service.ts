@@ -1,3 +1,4 @@
+import { roundUnits } from "@domain/value-object/rounding";
 import { IPortfolioService } from "./interfaces/portfolio.service.interface";
 import { PortfolioEntity } from "@domain/entities/portfolio/portfolio.entity";
 import { AssetType } from "@domain/entities/portfolio/enum/asset-type";
@@ -37,7 +38,7 @@ export class PortfolioService implements IPortfolioService {
 
         } else if (assetType === AssetType.MUTUAL_FUND) {
 
-            purchasedQuantityOrUnits = amount / price;
+            purchasedQuantityOrUnits = roundUnits(amount / price);
             investedAmount = amount;
 
         } else {
@@ -75,10 +76,8 @@ export class PortfolioService implements IPortfolioService {
             const currentQuantity = portfolio.quantity ?? 0;
 
             const newQuantity = currentQuantity + purchasedQuantityOrUnits;
-            console.log(newQuantity, '-----newQuantity');
 
             const newAvgPrice = newTotalInvested / newQuantity;
-            console.log(newAvgPrice, '----newAvgPrice')
 
             portfolio.updateQuantityAndPrice(
                 newQuantity,
@@ -91,7 +90,7 @@ export class PortfolioService implements IPortfolioService {
                 portfolio.units ?? 0;
 
             const newUnits =
-                currentUnits + purchasedQuantityOrUnits;
+                roundUnits(currentUnits + purchasedQuantityOrUnits);
 
             const newAvgPrice =
                 newTotalInvested / newUnits;
@@ -103,14 +102,7 @@ export class PortfolioService implements IPortfolioService {
             );
         }
 
-        await this._portfolioRepository.updatePortfolio(
-            portfolio.id as string,
-            portfolio.quantity ?? 0,
-            portfolio.units ?? 0,
-            portfolio.avgPrice,
-            portfolio.investedAmount,
-            session,
-        );
+        await this._portfolioRepository.update(portfolio.id as string, portfolio, session);
     }
 
     async reduceOrUpdatePortfolio(

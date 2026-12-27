@@ -1,277 +1,126 @@
-# 💸 Three-M — Make, Manage, Multiply Money
+# Three-M: Make, Manage, Multiply Money
 
-**Three-M** is a full-stack, production-grade **FinTech platform** built using **Clean Architecture (DDD)** that empowers users to **track, manage, and grow their wealth intelligently**.
+A personal finance platform for the Indian market. Users track spending, invest in mutual funds
+and SIPs, trade stocks in a simulated market and see all of it in one portfolio, with a chat
+assistant that can answer questions about it.
 
-It combines **real-time trading, AI-powered financial guidance, and advanced portfolio analytics** into a single unified ecosystem.
+**Trading is simulated.** Prices and NAVs come from real market data providers, but buy, sell and
+SIP orders are filled inside the app against the user's wallet. No order is sent to a broker or an
+exchange. Real order routing needs a licensed broker API, and none was available on a free tier.
 
----
+## Features
 
-## 🚀 Why Three-M?
+| Area | What it does |
+| --- | --- |
+| Accounts | Email sign-up with OTP, Google login, TOTP two-factor, KYC with admin review |
+| Wallet | Stripe top-ups confirmed by webhook, transaction history |
+| Stocks | Live prices, candles, watchlist, market and limit orders, stop loss and take profit |
+| Mutual funds | Lump-sum and SIP investments, units allotted at the applicable NAV, redemption |
+| Portfolio | Holdings, profit and loss, XIRR, growth projection |
+| Algo trading | RSI and moving-average strategies that raise buy and sell signals |
+| Expenses | Income and expense tracking, budget plan, analytics |
+| Assistant | Chat agents for portfolio, trading and general finance questions |
+| Admin | Users, KYC, stocks, funds, SIP monitoring, plans, transactions |
 
-Most financial tools solve *one* problem.
+## Tech stack
 
-**Three-M solves the entire financial journey:**
+- **Backend:** Node.js, TypeScript, Express 5, InversifyJS, MongoDB (Mongoose), Redis, BullMQ, Socket.IO
+- **Frontend:** React 18, Vite, TanStack Router and Query, Zustand, Tailwind CSS, Lightweight Charts, Recharts
+- **Assistant:** LangChain and LangGraph, Groq, Pinecone, Ollama embeddings
+- **Services:** Stripe, Cloudinary, Google OAuth, Finnhub, Yahoo Finance
+- **Delivery:** Docker, nginx, AWS EC2, Vercel, GitHub Actions
 
-* 📊 Track your money
-* 🧠 Manage you money
-* 📈 Invest intelligently & trade
-* 🤖 Automate financial decisions
+## Architecture
 
----
-
-## ✨ Core Capabilities
-
-### 🔐 1. Secure & Scalable Foundation
-
-* Multi-Factor Authentication (TOTP + QR)
-* Google OAuth2 login
-* Redis-based OTP system (rate-limited & secure)
-* KYC workflow with admin verification
-* JWT-based session handling
-
----
-
-### 📈 2. Wealth Creation Engine
-
-* **Real-time stock data** (WebSockets + Finnhub + Yahoo Finance)
-* **Algorithmic trading engine**
-
-  * Strategy-based execution
-  * Fixed-value risk management
-* Mutual funds & SIP management
-* Long-term analytics:
-
-  * XIRR calculations
-  * 10-year projections
-
----
-
-### 📊 3. Smart Financial Management
-
-* Expense tracking with categorization
-* Income vs spending insights (charts & analytics)
-* Immutable ledger-based wallet system
-* Transaction history & audit safety
-
----
-
-### 🤖 4. AI-Powered Financial Intelligence
-
-* Chat-based financial assistant (LangChain + OpenAI)
-* Context-aware insights & recommendations
-* Financial agents for:
-
-  * Portfolio
-  * Education
-  * Trade execution
-* Execute actions directly from chat (e.g. trading)
-
----
-
-### 🤖 5. AI + Chat-Driven Trading
-
-* Execute trades directly via chatbot
-* Natural language → trading actions
-* AI-assisted decision making before execution
-
----
-
-### ⚙️ 5. Algorithmic Trading Engine
-
-* Strategy-based automated trading
-* Custom trading logic support
-* Fixed-value risk control (loss protection)
-* Event-driven execution using queues (BullMQ)
-
----
-
-### 🛡️ 6. Admin & System Governance
-
-* Central dashboard for:
-
-  * Users
-  * Transactions
-  * KYC approvals
-* SIP monitoring & observability
-* Subscription system (Free vs Premium via Stripe)
-
----
-
-### 📉 7. Investment Ecosystem
-
-* Mutual funds & SIP management
-* Portfolio diversification tools
-* Automated investment tracking
-
----
-
-### 📊 8. Advanced Portfolio Analytics
-
-* XIRR calculations
-* 10+ year growth projections
-* Asset-wise performance insights
-
----
-
-## 🏗️ Architecture (Clean Architecture / DDD)
-
-Three-M follows a strict separation of concerns:
-
-```
-Domain Layer        → Core business logic
-Application Layer   → Use cases & orchestration
-Infrastructure      → DB, APIs, Redis, External services
-Presentation Layer  → Controllers, UI, API endpoints
+```mermaid
+flowchart LR
+    Browser[React app on Vercel] -->|HTTPS, WebSocket| Nginx
+    subgraph EC2
+        Nginx --> API[Express API and workers]
+        API --> Redis[(Redis: cache, OTP, queues)]
+    end
+    API --> Mongo[(MongoDB replica set)]
+    API --> Stripe
+    API --> Market[Market data and NAV providers]
+    API --> LLM[Groq and Pinecone]
 ```
 
-### Why this matters:
+The server is split into layers:
 
-* Highly scalable
-* Easy to test
-* Plug-and-play integrations
-* Production-ready design
+```
+server/src
+├── domain           entities, value objects, domain services
+├── application      use cases, DTOs, repository and service interfaces
+├── infrastructure   MongoDB, Redis, queues, schedulers, external providers
+├── presentation     HTTP routes, controllers, middleware, WebSocket
+└── shared           constants, route names, helpers
+```
 
----
+Controllers call use cases, and use cases depend on interfaces that InversifyJS binds to
+infrastructure classes. The separation is not complete yet: some use cases still import Mongoose
+sessions, the Redis client and the HTTP error classes directly.
 
-## 🛠️ Tech Stack
+### How money stays correct
 
-### Backend
+- Every wallet, order and holding change runs in one MongoDB transaction, which is retried if
+  another request changed the same wallet.
+- An order, SIP installment or NAV allotment is re-read inside its transaction, so a job that
+  runs twice takes effect once.
+- Rupee amounts are rounded to the paisa. Prices, NAVs and average prices keep their decimals, and
+  fund units keep four.
+- A limit buy reserves its money up front, and cancelling returns it. A sell checks the holding when
+  it is filled.
+- Weekend and holiday fund investments wait for the next published NAV.
+- Top-ups are credited from the signed Stripe webhook, not from the browser.
 
-* Node.js + TypeScript
-* Express.js
-* MongoDB (Mongoose)
-* Redis + BullMQ (Queues & caching)
-* InversifyJS (Dependency Injection)
+## Running locally
 
-### Security
-
-* Argon2 (password hashing)
-* JWT authentication
-* OTPLib (2FA)
-* Google Auth Library
-
-### AI & Intelligence
-
-* LangChain
-* OpenAI
-* Pinecone (Vector DB)
-
-### Frontend
-
-* React 18 + Vite
-* Zustand (State)
-* TanStack Query (Data fetching)
-* TanStack Router
-* Tailwind CSS
-
-### Visualization
-
-* Recharts
-* ApexCharts
-* Lightweight Charts
-
----
-
-## ⚡ Real-Time Capabilities
-
-* Live stock updates via WebSockets
-* Instant portfolio recalculation
-* Real-time trade execution feedback
-
----
-
-## 💡 Key Highlights
-
-* 🔄 **Event-driven architecture** using queues
-* 🧠 **AI + FinTech hybrid system**
-* 🔒 **Security-first design**
-* 📈 **Advanced financial analytics (XIRR, projections)**
-* ⚙️ **Production-level code structure (DDD + Clean Architecture)**
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-* Node.js (v18+)
-* MongoDB
-* Redis
-* Stripe account
-* Google OAuth credentials
-
----
-
-### Installation
+You need Node.js 20 or newer, MongoDB running as a replica set (transactions need one), and Redis 5
+or newer.
 
 ```bash
 git clone https://github.com/Abisinan01/Three-M.git
-cd Three-M
+cd Three-M/server
+npm install --legacy-peer-deps
+cp .env.example .env
+npm run dev
 ```
 
-#### Backend
-
 ```bash
-cd server
+cd Three-M/client
 npm install
 cp .env.example .env
 npm run dev
 ```
 
-#### Backend tests
+Fill in both `.env` files first. The server refuses to start if a required variable is missing, and
+names it.
 
-```bash
-cd server
-npm test
-```
+## Tests
 
-#### Frontend
+Run these from `server`:
 
-```bash
-cd client
-npm install
-cp .env.example .env
-npm run dev
-```
+| Command | Covers |
+| --- | --- |
+| `npm test` | Unit tests for use cases, entities and money rules |
+| `npm run test:integration` | Trading, funds, SIPs and expenses against a real MongoDB |
+| `npm run test:types` | Type check including the tests |
+| `npm run lint` | Biome |
 
----
+The integration tests start their own temporary MongoDB and never read your `.env`. `mongod` must be
+on your `PATH`, or set `MONGOD_BIN` to its location.
 
-## 📊 Future Roadmap
+## Deployment
 
-* 🔗 Blockchain-based immutable ledger (V2)
-* 📱 Mobile app (React Native)
-* 💰 Advanced tax optimization module
-* 🌍 Multi-currency support
+Pull requests to `master` run lint, tests and both builds in GitHub Actions. A push to `master` then
+deploys the API to EC2, where Docker Compose runs it with Redis behind nginx, and checks `/health`.
+Vercel hosts the client.
 
----
+nginx sits in front of the API, so set `TRUST_PROXY_HOPS=1` there. Without it, rate limits see every
+visitor as the same address.
 
-## 🧠 What This Project Demonstrates
+## Author
 
-This is not just a project — it showcases:
+Abisinan, [github.com/Abisinan01](https://github.com/Abisinan01)
 
-* System design thinking
-* Scalable backend architecture
-* Real-time systems
-* AI integration in production
-* Financial domain understanding
-
----
-
-## 📄 License
-
-ISC License
-
----
-
-## 👨‍💻 Author
-
-Developed by **Abisinan**
-🔗 https://github.com/Abisinan01
-
----
-
-## ⭐ Final Note
-
-Three-M is designed as a **next-generation personal finance platform** — combining **engineering excellence with financial intelligence**.
-
-If you like the project, consider giving it a ⭐
+Licensed under ISC.

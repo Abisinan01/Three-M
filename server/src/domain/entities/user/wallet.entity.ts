@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { CurrencyTypes } from "@domain/enum/users/currency-enum";
 import { WalletStatus } from "@domain/enum/wallet/wallet-status.enum";
 import { ValidationError } from "@presentation/express/utils/error-handling";
@@ -26,7 +27,7 @@ export class WalletEntity {
   }) {
     this._id = props.id ?? null;
     this._userId = props.userId;
-    this._balance = props.balance;
+    this._balance = roundToPaise(props.balance);
     this._lockedBalance = props.lockedBalance ?? 0;
     this._currency = props.currency;
     this._status = props.status ?? WalletStatus.ACTIVE;
@@ -95,7 +96,7 @@ export class WalletEntity {
   }
 
   get availableBalance() {
-    return this._balance - this._lockedBalance;
+    return roundToPaise(this._balance - this._lockedBalance);
   }
 
   get currency() {
@@ -115,47 +116,52 @@ export class WalletEntity {
   }
 
 
-  credit(amount: number) {
+  /** The limit applies to top-ups. Sale proceeds and refunds are always paid out. */
+  canCredit(amount: number): boolean {
+    return roundToPaise(this._balance + amount) <= WalletEntity.MAX_BALANCE;
+  }
+
+  credit(rupees: number) {
+    const amount = roundToPaise(rupees);
     if (amount <= 0) throw new ValidationError("Credit amount must be positive");
 
-    if (this._balance + amount > WalletEntity.MAX_BALANCE) {
-      throw new ValidationError("Wallet balance cannot exceed ₹100,000.");
-    }
-
-    this._balance += amount;
+    this._balance = roundToPaise(this._balance + amount);
     this._updatedAt = new Date();
   }
 
-  debit(amount: number) {
+  debit(rupees: number) {
+    const amount = roundToPaise(rupees);
     if (amount <= 0) throw new ValidationError("Debit amount must be positive");
 
     if (amount > this.availableBalance) {
       throw new ValidationError("Insufficient available balance");
     }
 
-    this._balance -= amount;
+    this._balance = roundToPaise(this._balance - amount);
     this._updatedAt = new Date();
   }
 
-  lock(amount: number) {
+  lock(rupees: number) {
+    const amount = roundToPaise(rupees);
     if (amount <= 0) throw new ValidationError("Amount must be positive");
 
     if (amount > this.availableBalance) {
       throw new ValidationError("Insufficient available balance to lock");
     }
 
-    this._lockedBalance += amount;
+    this._lockedBalance = roundToPaise(this._lockedBalance + amount);
     this._updatedAt = new Date();
   }
 
-  unlock(amount: number) {
+  unlock(rupees: number) {
+    const amount = roundToPaise(rupees);
     if (amount <= 0) throw new ValidationError("Amount must be positive");
 
     if (amount > this._lockedBalance) {
       throw new ValidationError("Insufficient locked balance");
     }
 
-    this._lockedBalance -= amount;
+    this._lockedBalance = roundToPaise(this._lockedBalance - amount);
     this._updatedAt = new Date();
   }
   markSuccessful() {

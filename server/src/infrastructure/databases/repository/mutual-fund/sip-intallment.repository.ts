@@ -6,6 +6,8 @@ import { SipInstallmentModel } from "@infrastructure/databases/mongo_db/models/s
 import { SipInstallmentMapper } from "@infrastructure/mappers/mutual-fund/sip-intallment.mapper";
 import { SipInstallmentStatus } from "@domain/enum/funds/sip-intallment-status";
 import { ClientSession, QueryOptions, Types } from "mongoose";
+import { ConflictError } from "@presentation/express/utils/error-handling";
+import { ErrorMessages } from "@shared/constants/error.messages";
 
 export class SipInstallmentRepository extends BaseRepository<SipInstallmentEntity, SipInstallmentDocument>
     implements ISipInstallmentRepository {
@@ -45,8 +47,9 @@ export class SipInstallmentRepository extends BaseRepository<SipInstallmentEntit
 
 
     async markFailed(installmentId: string, reason: string): Promise<void> {
-        await this.model.findByIdAndUpdate(
-            new Types.ObjectId(installmentId),
+        // A paid installment must never become retryable again.
+        await this.model.findOneAndUpdate(
+            { _id: new Types.ObjectId(installmentId), status: { $ne: SipInstallmentStatus.SUCCESS } },
             {
                 $set: {
                     status: SipInstallmentStatus.FAILED,
@@ -56,18 +59,22 @@ export class SipInstallmentRepository extends BaseRepository<SipInstallmentEntit
         )
     }
 
-    async markSuccess(installmentId: string, investmentId: string): Promise<void> {
+    async markSuccess(installmentId: string, investmentId: string, session: ClientSession): Promise<void> {
 
-        await this.model.findByIdAndUpdate(
-            new Types.ObjectId(installmentId),
+        const updated = await this.model.findOneAndUpdate(
+            { _id: new Types.ObjectId(installmentId), status: { $ne: SipInstallmentStatus.SUCCESS } },
             {
                 $set: {
                     status: SipInstallmentStatus.SUCCESS,
                     investmentId: investmentId,
                     updatedAt: new Date()
                 }
-            }
-        )
+            },
+            { session }
+        );
+
+        // Throwing rolls back the caller's transaction, so nobody is charged twice.
+        if (!updated) throw new ConflictError(ErrorMessages.SIP.INSTALLMENT_ALREADY_PAID);
     }
 
     async findInstallmentsByUser(
@@ -197,6 +204,13 @@ export class SipInstallmentRepository extends BaseRepository<SipInstallmentEntit
                 }
             },
             { session }
+        );
+    }
+
+    async allowRetry(sipId: string): Promise<void> {
+        await this.model.updateMany(
+            { sipId: new Types.ObjectId(sipId), status: SipInstallmentStatus.FAILED },
+            { $set: { retryCount: 0 } }
         );
     }
 }

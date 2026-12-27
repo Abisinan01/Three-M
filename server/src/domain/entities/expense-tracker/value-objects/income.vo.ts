@@ -1,3 +1,4 @@
+import { ValidationError } from "@presentation/express/utils/error-handling";
 import { IncomeSource } from "../types/expense-tracker.types";
 
 export class Income {
@@ -6,7 +7,7 @@ export class Income {
 
     constructor(amount: number, source: IncomeSource) {
         if (amount <= 0) {
-            throw new Error('Income amount must be greater than zero');
+            throw new ValidationError('Income amount must be greater than zero');
         }
         this._amount = amount;
         this._source = source;

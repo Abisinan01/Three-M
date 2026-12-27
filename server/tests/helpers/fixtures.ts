@@ -137,6 +137,16 @@ export const fakeSession = () => {
     commitTransaction: vi.fn(async () => {}),
     abortTransaction: vi.fn(async () => {}),
     endSession: vi.fn(async () => {}),
+    withTransaction: async (work: () => Promise<unknown>) => {
+      try {
+        const result = await work();
+        await session.commitTransaction();
+        return result;
+      } catch (error) {
+        await session.abortTransaction();
+        throw error;
+      }
+    },
   };
   vi.spyOn(mongoose, "startSession").mockResolvedValue(
     session as unknown as mongoose.ClientSession,

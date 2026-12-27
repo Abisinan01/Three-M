@@ -9,6 +9,9 @@ import morgan from "morgan";
 
 const app = express();
 
+// Number of proxies in front of the app, so req.ip is the real client for rate limiting
+app.set("trust proxy", env.TRUST_PROXY_HOPS);
+
 //Middlewares configs
 app.use(morgan("dev"));
 app.use(cors({

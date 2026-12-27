@@ -32,6 +32,7 @@ export class OrderWorker {
 
     private async process(job: Job<{ orderId: string }>) {
         const { orderId } = job.data;
-        await this._processOrderJob.execute(job.name, orderId);
+        const isLastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+        await this._processOrderJob.execute(job.name, orderId, isLastAttempt);
     }
 }

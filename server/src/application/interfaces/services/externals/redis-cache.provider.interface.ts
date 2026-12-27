@@ -9,6 +9,9 @@ export interface ICacheProvider {
         ttlSeconds: number
     ): Promise<boolean>;
 
+    /** Adds one to a counter that expires ttlSeconds after its first increment. */
+    increment(key: string, ttlSeconds: number): Promise<number>;
+
     delete(
         key: string
     ): Promise<void>;

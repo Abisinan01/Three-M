@@ -150,7 +150,6 @@ export class AuthController {
   async refresh(req: Request, res: Response, next: NextFunction) {
     try {
       const refreshToken = req.cookies.refreshToken;
-      console.log("Refresh : ", refreshToken);
       if (!refreshToken) throw new UnauthorizedError(ErrorMessages.AUTH.REFRESH_TOKEN_EXPIRED);
 
       const result = await this._refreshTokenUseCase.execute({ refreshToken });

@@ -52,21 +52,23 @@ export class AnalyzeFailedInstallmentsUseCase implements IAnalyzeFailedInstallme
     }
 
     private async retrySingleInstallment(installment: SipInstallmentEntity): Promise<void> {
-        const sip = await this._sipRepository.findById(installment.sipId);
-        if (!sip || sip.status !== SipStatus.ACTIVE) return;
-
         const user = await this._userRepository.findById(installment.userId);
         if (!user) return;
 
         const fund = await this._mutualfundRepo.findBySchemeCode(installment.schemeCode);
         if (!fund) return;
 
-        const wallet = await this._walletRepository.findOne({ userId: user.id as string });
-        if (!wallet) throw new NotFoundError(ErrorMessages.PAYMENT.WALLET_NOT_FOUND);
-
         const session = await mongoose.startSession();
+        let investedIn: string | undefined;
         try {
             session.startTransaction();
+
+            // Read inside the transaction so a concurrent change aborts it instead of being overwritten.
+            const sip = await this._sipRepository.findById(installment.sipId, session);
+            if (!sip || sip.status !== SipStatus.ACTIVE) return;
+
+            const wallet = await this._walletRepository.findByUserId(user.id as string, session);
+            if (!wallet) throw new NotFoundError(ErrorMessages.PAYMENT.WALLET_NOT_FOUND);
 
             if ((wallet?.balance ?? 0) < installment.amount) {
                 const newRetryCount = (installment.retryCount ?? 0) + 1;
@@ -128,7 +130,7 @@ export class AnalyzeFailedInstallmentsUseCase implements IAnalyzeFailedInstallme
                 sipInstallmentId: installment.id,
             });
 
-            await this._investmentRepository.createInvestment(investment, session);
+            const createdInvestment = await this._investmentRepository.createInvestment(investment, session);
 
             const nextDate = calculateNextExecutionDate(
                 sip.nextExecutionDate,
@@ -139,22 +141,16 @@ export class AnalyzeFailedInstallmentsUseCase implements IAnalyzeFailedInstallme
 
             await this._sipInstallmentRepository.markSuccess(
                 installment.id as string,
-                investment.id as string
+                createdInvestment?.id as string,
+                session
             );
-
-            await this._createNotificationUseCase.execute({
-                userId: user.id as string,
-                type: NotificationType.SIP,
-                title: "SIP Installment Executed",
-                message: `Your SIP installment of ₹${installment.amount} has been successfully invested in ${fund.schemeName} after successful retrial.`,
-            });
 
             if (updatedSip.status === SipStatus.ACTIVE) {
                 const nextInstallment = SipInstallmentEntity.create({
                     sipId: sip.id as string,
                     userId: sip.userId,
                     schemeCode: sip.schemeCode,
-                    installmentNo: updatedSip.executedInstallments,
+                    installmentNo: updatedSip.executedInstallments + 1,
                     executionDate: updatedSip.nextExecutionDate,
                     amount: sip.amount,
                 });
@@ -164,6 +160,7 @@ export class AnalyzeFailedInstallmentsUseCase implements IAnalyzeFailedInstallme
             await this._transactionService.markSuccess(newTransaction, session);
 
             await session.commitTransaction();
+            investedIn = fund.schemeName;
 
         } catch (error) {
             await session.abortTransaction();
@@ -171,6 +168,22 @@ export class AnalyzeFailedInstallmentsUseCase implements IAnalyzeFailedInstallme
             throw error;
         } finally {
             session.endSession();
+        }
+
+        if (investedIn) await this.notifyExecuted(installment, investedIn);
+    }
+
+    // Runs after the commit: a failed notification must not undo or repeat a payment.
+    private async notifyExecuted(installment: SipInstallmentEntity, schemeName: string): Promise<void> {
+        try {
+            await this._createNotificationUseCase.execute({
+                userId: installment.userId,
+                type: NotificationType.SIP,
+                title: "SIP Installment Executed",
+                message: `Your SIP installment of ₹${installment.amount} has been successfully invested in ${schemeName} after successful retrial.`,
+            });
+        } catch (error) {
+            console.error(`SIP notification failed for installment ${installment.id}:`, error);
         }
     }
 }

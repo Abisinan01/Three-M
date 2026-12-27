@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { ValidationError } from "@presentation/express/utils/error-handling";
 import { Budget } from "./value-objects/budget.vo";
 import { ExpenseSummary } from "./value-objects/expense-summery.vo";
@@ -165,7 +166,7 @@ export class ExpenseTrackerEntity {
     }
 
     get totalIncome(): number {
-        return this._incomes.reduce((sum, i) => sum + i.amount, 0);
+        return roundToPaise(this._incomes.reduce((sum, i) => sum + i.amount, 0));
     }
 
     get budget(): Budget {

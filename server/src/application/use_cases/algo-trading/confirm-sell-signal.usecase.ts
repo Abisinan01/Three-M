@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { IConfirmSellSignalUseCase } from "./interfaces/confirm-sell-signal.interface";
 import { STOCK_TYPES } from "@infrastructure/inversify_di/features/stock/stock.types";
@@ -74,7 +75,14 @@ export class ConfirmSellSignalUseCase implements IConfirmSellSignalUseCase {
 
         const { userId } = order;
         const signal = await this._signalRepository.findById(order.signalId);
-        if (!signal) throw new NotFoundError(SuccessMessages.ALGO.SIGNAL_NOT_FOUND);
+        if (
+            !signal ||
+            signal.userId !== userId ||
+            signal.symbol !== order.symbol ||
+            signal.action !== "SELL"
+        ) {
+            throw new NotFoundError(SuccessMessages.ALGO.SIGNAL_NOT_FOUND);
+        }
 
         if (signal.status !== SignalStatus.PENDING) {
             throw new ValidationError("This signal has already been processed.");
@@ -98,6 +106,11 @@ export class ConfirmSellSignalUseCase implements IConfirmSellSignalUseCase {
 
         try {
             session.startTransaction();
+
+            const current = await this._signalRepository.findById(order.signalId, session);
+            if (current?.status !== SignalStatus.PENDING) {
+                throw new ValidationError("This signal has already been processed.");
+            }
 
 
             const user = await this._userRepository.findById(userId);
@@ -149,8 +162,8 @@ export class ConfirmSellSignalUseCase implements IConfirmSellSignalUseCase {
             const execution = {
                 filledQty: orderQty,
                 avgPrice: marketPrice,
-                totalValue: marketPrice * orderQty,
-                profit: (marketPrice - portfolio.avgPrice) * orderQty,
+                totalValue: roundToPaise(marketPrice * orderQty),
+                profit: roundToPaise((marketPrice - portfolio.avgPrice) * orderQty),
             };
 
             const transaction = TransactionEntity.create({
@@ -180,7 +193,7 @@ export class ConfirmSellSignalUseCase implements IConfirmSellSignalUseCase {
                 isAlgoTrade: true,
             });
 
-            marketOrder.updateFilledQty(execution.filledQty, execution.totalValue);
+            marketOrder.updateFilledQty(execution.filledQty, execution.avgPrice);
             marketOrder.markFilled();
 
             const newOrder = await this._orderRepository.createOrder(marketOrder, session);

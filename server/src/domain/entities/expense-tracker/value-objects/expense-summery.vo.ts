@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { Budget } from "./budget.vo";
 import { Expense } from "./expense.vo";
 
@@ -26,17 +27,15 @@ export class ExpenseSummary {
     }
 
     static fromExpenses(expenses: Expense[], budget: Budget): ExpenseSummary {
-        const needsSpent = expenses
-            .filter(e => e.type === 'NEED')
-            .reduce((sum, e) => sum + e.amount, 0);
+        const totalOf = (type: string) => roundToPaise(
+            expenses.filter(e => e.type === type).reduce((sum, e) => sum + e.amount, 0)
+        );
 
-        const wantsSpent = expenses
-            .filter(e => e.type === 'WANT')
-            .reduce((sum, e) => sum + e.amount, 0);
+        const needsSpent = totalOf('NEED');
 
-        const savingsSpent = expenses
-            .filter(e => e.type === 'SAVING')
-            .reduce((sum, e) => sum + e.amount, 0);
+        const wantsSpent = totalOf('WANT');
+
+        const savingsSpent = totalOf('SAVING');
 
         const needsUsage = budget.needsLimit > 0
             ? (needsSpent / budget.needsLimit) * 100

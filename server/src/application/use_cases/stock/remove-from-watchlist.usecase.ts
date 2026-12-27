@@ -1,3 +1,4 @@
+import { ValidationError } from "@presentation/express/utils/error-handling";
 import { inject, injectable } from "inversify";
 import { IRemoveFromWatchlistUseCase } from "./interfaces/remove-from-watchlist-usecase.interface";
 import { WatchlistDTO } from "@application/dto/stocks/watchlist.dto";
@@ -12,6 +13,8 @@ export class RemoveFromWatchlistUseCase implements IRemoveFromWatchlistUseCase {
     ) { }
 
     async execute(data: WatchlistDTO, userId: string): Promise<void> {
+        if (!data.symbol) throw new ValidationError("Stock symbol is required");
+
         const removed = await this._watchlistRepository.removeByUserIdAndSymbol(userId, data.symbol);
         if (!removed) throw new NotFoundError("Stock not found in watchlist");
     }

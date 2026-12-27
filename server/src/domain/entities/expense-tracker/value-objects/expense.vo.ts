@@ -1,3 +1,4 @@
+import { ValidationError } from "@presentation/express/utils/error-handling";
 import { ExpenseType, PaymentMode } from "@application/dto/expense-tracker/add-expense.dto";
 
 export class Expense {
@@ -17,7 +18,7 @@ export class Expense {
         paymentMode?: PaymentMode;
     }) {
         if (params.amount <= 0) {
-            throw new Error('Expense amount must be greater than zero');
+            throw new ValidationError('Expense amount must be greater than zero');
         }
 
         this._amount = params.amount;
