@@ -6,6 +6,10 @@ import { StockValidationService } from "@application/services/stock/stock-valida
 import { TransactionService } from "@application/services/transaction/transaction.service";
 import { WalletService } from "@application/services/wallet/wallet.service";
 import { CreateNotificationUseCase } from "@application/use_cases/notification/create-notification.usecase";
+import { ExecuteLimitBuyOrderUseCase } from "@application/use_cases/stock/execute-limit-buy-order.usecase";
+import { ExecuteLimitSellOrderUseCase } from "@application/use_cases/stock/execute-limit-sell-order.usecase";
+import { ExecuteMarketBuyOrderUseCase } from "@application/use_cases/stock/execute-market-buy-order.usecase";
+import { ExecuteMarketSellOrderUseCase } from "@application/use_cases/stock/execute-market-sell-order.usecase";
 import { MarketSellOrderUseCase } from "@application/use_cases/stock/market-sell-order.usecase";
 import { FundCategory } from "@domain/enum/funds/fund-category.enum";
 import { RiskLevel } from "@domain/enum/funds/fund-risk-level.enum";
@@ -33,6 +37,7 @@ import { SubscriptionRepository } from "@infrastructure/databases/repository/sub
 import { TransactionRepository } from "@infrastructure/databases/repository/transaction/transaction.repository";
 import { UserRepository } from "@infrastructure/databases/repository/user/user.repository";
 import { WalletRepository } from "@infrastructure/databases/repository/user/wallet.repository";
+import { ADMIN_TYPES } from "@infrastructure/inversify_di/features/admin/admin.types";
 import { AI_SYSTEM_TYPES } from "@infrastructure/inversify_di/features/ai-system/ai-system.type";
 import { EXPENSE_TRACKER_TYPE } from "@infrastructure/inversify_di/features/expense-tracker/expense-tracker.type";
 import { EXTERNAL_TYPES } from "@infrastructure/inversify_di/features/external/external.types";
@@ -100,6 +105,10 @@ export const createApp = () => {
     [EXTERNAL_TYPES.IdempotencyService, IdempotencyService],
     [NOTIFICATION_TYEPS.NotificationRepository, NotificationRepository],
     [NOTIFICATION_TYEPS.CreateNotificationUseCase, CreateNotificationUseCase],
+    [STOCK_TYPES.ExecuteMarketBuyOrderUseCase, ExecuteMarketBuyOrderUseCase],
+    [STOCK_TYPES.ExecuteMarketSellOrderUseCase, ExecuteMarketSellOrderUseCase],
+    [STOCK_TYPES.ExecuteLimitBuyOrderUseCase, ExecuteLimitBuyOrderUseCase],
+    [STOCK_TYPES.ExecuteLimitSellOrderUseCase, ExecuteLimitSellOrderUseCase],
   ];
   for (const [id, type] of classes) container.bind(id).to(type);
 
@@ -118,6 +127,10 @@ export const createApp = () => {
     ],
     [STOCK_TYPES.OrderQueue, { addMarketOrderJob: queue, addLimitOrderJob: queue }],
     [SUBSCRIPTION_TYPES.FeatureAccessService, { hasAccess: async () => true }],
+    [
+      ADMIN_TYPES.JobLoggerService,
+      { start: async () => ({}), complete: async () => {}, fail: async () => {} },
+    ],
     [NOTIFICATION_TYEPS.NotificationService, { send: () => {} }],
     [AI_SYSTEM_TYPES.ChatHistoryService, { addMessage: async () => {}, saveMessage: async () => {} }],
     [EXTERNAL_TYPES.RedisCacheProvider, { ...cache, set: async () => {} }],

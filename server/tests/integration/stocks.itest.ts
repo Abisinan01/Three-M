@@ -11,6 +11,8 @@ import { LimitBuyOrderUseCase } from "@application/use_cases/stock/limit-buy-ord
 import { LimitSellOrderUseCase } from "@application/use_cases/stock/limit-sell-order.usecase";
 import { MarketBuyOrderUseCase } from "@application/use_cases/stock/market-buy-order.usecase";
 import { MarketSellOrderUseCase } from "@application/use_cases/stock/market-sell-order.usecase";
+import { PortfolioSummaryUseCase } from "@application/use_cases/portfolio/portfolio-summary.usecase";
+import { ProcessOrderJobUseCase } from "@application/use_cases/stock/process-order-job.usecase";
 import { OrderType } from "@domain/entities/stock/enum/order-type.enum";
 import { AlgoSignalModel } from "@infrastructure/databases/mongo_db/models/schemas/algo-trading/algo-signal.schema";
 import { AlgoStrategyConfigModel } from "@infrastructure/databases/mongo_db/models/schemas/algo-trading/algo-strategy-config.schema";
@@ -131,6 +133,31 @@ describe("market orders", () => {
     await app.use(MarketBuyOrderUseCase).execute(market(1), userId);
     app.market.price = undefined;
     await expect(app.use(ExecuteMarketBuyOrderUseCase).execute(app.lastQueued())).rejects.toThrow();
+  });
+
+  it("is cancelled only when the last attempt fails", async () => {
+    await app.use(MarketBuyOrderUseCase).execute(market(1), userId);
+    const id = app.lastQueued();
+    app.market.price = undefined;
+    const attempt = (last: boolean) =>
+      app.use(ProcessOrderJobUseCase).execute("execute-market-order", id, last);
+    await expect(attempt(false)).rejects.toThrow();
+    expect((await order(id))?.status).toBe("PENDING");
+    await expect(attempt(true)).rejects.toThrow();
+    expect((await order(id))?.status).toBe("CANCELLED");
+    expect(await balanceOf(userId)).toBe(10_000);
+  });
+
+  it("still shows the realised profit after everything is sold", async () => {
+    await buy(10);
+    app.market.price = 120;
+    await sell(10);
+    expect(await app.use(PortfolioSummaryUseCase).execute(userId)).toMatchObject({
+      totalCount: 0,
+      currentValue: 0,
+      profitAfterSell: 200,
+      totalReturns: 200,
+    });
   });
 
   it("fills two different orders for one user at once", async () => {
