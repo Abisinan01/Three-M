@@ -1,3 +1,4 @@
+import { ValidationError } from "@presentation/express/utils/error-handling";
 import { IChatbotUseCase } from "@application/use_cases/ai-chatbot/interface/chatbot-usecase.interface";
 import { HttpStatus } from "@domain/enum/express/status-code";
 import { AI_SYSTEM_TYPES } from "@infrastructure/inversify_di/features/ai-system/ai-system.type";
@@ -18,6 +19,9 @@ export class AiChatbotController {
     async chat(req: Request, res: Response, next: NextFunction) {
         try {
             const { message } = req.body;
+            if (typeof message !== "string" || !message.trim()) {
+                throw new ValidationError("Message is required");
+            }
             const userId = req.user?.id as string;
 
             const result = await this._chatbotUseCase.execute(userId, message);

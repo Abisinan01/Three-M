@@ -1,3 +1,4 @@
+import { NotFoundError } from "@presentation/express/utils/error-handling";
 import { KycResponseDTO } from "@application/dto/user/kyc-response.dto";
 import { IKycRepository } from "@application/interfaces/repositories/user/kyc-repository.interface";
 import { IUserRepository } from "@application/interfaces/repositories/user/user-repository.interface";
@@ -18,7 +19,7 @@ export class ViewKycDetailsUseCase implements IViewKycDetailsUseCase {
     const kyc = await this._kycRepository.findById(kycId);
     const user = await this._userRepository.findById(kyc?.userId as string);
     if (!kyc) {
-      throw new Error("KYC not found");
+      throw new NotFoundError("KYC not found");
     }
     return toKycResponse(kyc, user as UserEntity);
   }

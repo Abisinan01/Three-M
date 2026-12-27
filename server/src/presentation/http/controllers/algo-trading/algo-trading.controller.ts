@@ -1,3 +1,4 @@
+import { ValidationError } from "@presentation/express/utils/error-handling";
 import { NextFunction, Request, Response } from "express";
 import { HttpStatus } from "@domain/enum/express/status-code";
 import { inject, injectable } from "inversify";
@@ -10,7 +11,6 @@ import { IConfirmBuySignalUseCase } from "@application/use_cases/algo-trading/in
 import { IConfirmSellSignalUseCase } from "@application/use_cases/algo-trading/interfaces/confirm-sell-signal.interface";
 import { ResponseHelper } from "@presentation/express/utils/response-handling/response.helper";
 import { SuccessMessages } from "@shared/constants/success.messages";
-import AppError from "@presentation/express/utils/error-handling/app.error";
 
 @injectable()
 export class AlgoTradingController {
@@ -103,7 +103,7 @@ export class AlgoTradingController {
             } else if (action === "SELL") {
                 result = await this._confirmSellSignalUseCase.execute({ ...req.body, userId });
             } else {
-                throw new AppError("Invalid signal action. Must be BUY or SELL.");
+                throw new ValidationError("Invalid signal action. Must be BUY or SELL.");
             }
 
             if (result?.upgrade) {
