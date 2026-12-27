@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { ICreateCheckoutSessionUseCase } from "./interfaces/create-checkout-session-usecase.interface";
 import { IPaymentGateway } from "@application/interfaces/services/payment/payment-gateway.interface";
@@ -51,7 +52,7 @@ export class CreateCheckoutSessionUseCase implements ICreateCheckoutSessionUseCa
             case "SUBSCRIPTION":
                 return this.premiumPrice();
             case "TOPUP":
-                return this.topUpAmount(userId, Number(amount));
+                return this.topUpAmount(userId, roundToPaise(Number(amount)));
             default:
                 throw new ValidationError(ErrorMessages.PAYMENT.INVALID_PURPOSE);
         }

@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { ValidationError } from "@presentation/express/utils/error-handling";
 import { AssetType } from "./enum/asset-type";
 import { PortfolioStatus } from "./enum/portfolio-status";
@@ -44,7 +45,7 @@ export class PortfolioEntity {
         this._quantity = props.quantity;
         this._units = props.units;
         this._avgPrice = props.avgPrice;
-        this._investedAmount = props.investedAmount;
+        this._investedAmount = roundToPaise(props.investedAmount);
 
         this._lockQty = props.lockQty ?? 0;
 
@@ -179,7 +180,7 @@ export class PortfolioEntity {
     updateQuantityAndPrice(quantity: number, avgPrice: number, investedAmount: number) {
         this._quantity = quantity;
         this._avgPrice = avgPrice;
-        this._investedAmount = investedAmount;
+        this._investedAmount = roundToPaise(investedAmount);
 
         if (this._assetType === AssetType.MUTUAL_FUND) {
             this._units = quantity;

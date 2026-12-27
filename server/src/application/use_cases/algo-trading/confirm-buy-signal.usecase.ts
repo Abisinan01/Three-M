@@ -1,3 +1,4 @@
+import { roundToPaise } from "@domain/value-object/rounding";
 import { inject, injectable } from "inversify";
 import { IConfirmBuySignalUseCase } from "./interfaces/confirm-buy-signal.interface";
 import { STOCK_TYPES } from "@infrastructure/inversify_di/features/stock/stock.types";
@@ -147,7 +148,7 @@ export class ConfirmBuySignalUseCase implements IConfirmBuySignalUseCase {
             const execution = {
                 filledQty: orderQty,
                 avgPrice: marketPrice,
-                totalValue: marketPrice * orderQty,
+                totalValue: roundToPaise(marketPrice * orderQty),
             };
 
             const wallet = await this._wallet.findByUserId(userId, session);

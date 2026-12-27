@@ -44,6 +44,17 @@ describe("wallet rules", () => {
     expect(wallet.balance).toBe(100_001);
   });
 
+  it("stays exact to the paisa over many small payments", () => {
+    const wallet = makeWallet({ balance: 0.1 });
+    for (let i = 0; i < 1000; i++) wallet.credit(0.1);
+    wallet.debit(0.7);
+    expect(wallet.balance).toBe(99.4);
+  });
+
+  it("rejects amounts smaller than one paisa", () => {
+    expect(() => makeWallet().credit(0.001)).toThrow("must be positive");
+  });
+
   it("does not let locked money be spent", () => {
     const wallet = makeWallet({ balance: 1000 });
     wallet.lock(400);
@@ -94,7 +105,7 @@ describe("WalletRepository", () => {
     await new WalletRepository().debit(USER_ID, 300, session);
     expect(query).toHaveBeenCalledWith(
       { userId: USER_ID, balance: { $gte: 300 } },
-      { $inc: { balance: -300 } },
+      [{ $set: { balance: { $round: [{ $add: ["$balance", -300] }, 2] } } }],
       { session },
     );
   });
@@ -109,7 +120,7 @@ describe("WalletRepository", () => {
     await new WalletRepository().credit(USER_ID, 300, session);
     expect(query).toHaveBeenCalledWith(
       { userId: USER_ID },
-      { $inc: { balance: 300 } },
+      [{ $set: { balance: { $round: [{ $add: ["$balance", 300] }, 2] } } }],
       { session },
     );
   });
