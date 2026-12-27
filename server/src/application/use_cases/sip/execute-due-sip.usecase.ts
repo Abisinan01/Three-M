@@ -48,91 +48,79 @@ export class ExecuteDueSipUseCase implements IExecuteDueSipsUseCase {
 
     private async executeSingleInstallment(installment: SipInstallmentEntity): Promise<void> {
         const session = await mongoose.startSession();
-        let investedIn: string | undefined;
+        let result: string | undefined;
         try {
-            session.startTransaction();
- 
-            const sip = await this._sipRepository.findById(installment.sipId, session);
-            if (!sip || sip.status !== SipStatus.ACTIVE) return;
+            // The transaction is retried when something else changes the same wallet.
+            result = await session.withTransaction(async () => {
+                const current = await this._sipInstallmentRepository.findById(installment.id as string, session);
+                if (current?.status !== SipInstallmentStatus.PENDING) return undefined;
 
-            const user = await this._userRepository.findById(installment.userId);
-            if (!user) return;
+                const sip = await this._sipRepository.findById(installment.sipId, session);
+                if (!sip || sip.status !== SipStatus.ACTIVE) return undefined;
 
-            const fund = await this._mutualfundRepo.findBySchemeCode(installment.schemeCode);
-            if (!fund) return;
+                const user = await this._userRepository.findById(installment.userId);
+                if (!user) return undefined;
 
-            const wallet = await this._walletRepository.findByUserId(user.id as string, session);
-            if (!wallet) throw new NotFoundError(ErrorMessages.PAYMENT.WALLET_NOT_FOUND);
+                const fund = await this._mutualfundRepo.findBySchemeCode(installment.schemeCode);
+                if (!fund) return undefined;
 
-            if ((wallet?.balance ?? 0) < installment.amount) {
-                await this._sipInstallmentRepository.markFailed(
+                const wallet = await this._walletRepository.findByUserId(user.id as string, session);
+                if (!wallet) throw new NotFoundError(ErrorMessages.PAYMENT.WALLET_NOT_FOUND);
+
+                if (wallet.balance < installment.amount) return "INSUFFICIENT_BALANCE";
+
+                const newTransaction = await this._transactionService.createSipTransaction(
+                    user,
+                    installment.amount,
+                    fund.id as string,
                     installment.id as string,
-                    "INSUFFICIENT_BALANCE"
+                    session
                 );
 
-                await this._createNotificationUseCase.execute({
-                    userId: user.id as string,
-                    type: NotificationType.SIP,
-                    title: "SIP Installment Failed",
-                    message: `Your SIP installment of ₹${installment.amount} failed due to insufficient wallet balance.`,
+                await this._walletService.debit(wallet, installment.amount, session);
+
+                const investment = InvestmentEntity.create({
+                    amount: installment.amount,
+                    investmentType: InvestmentType.SIP,
+                    paymentMethod: PaymentMethod.WALLET,
+                    schemeCode: installment.schemeCode,
+                    userId: installment.userId,
+                    sipInstallmentId: installment.id,
                 });
 
-                return;
-            }
+                const createdInvestment = await this._investmentRepository.createInvestment(investment, session);
 
-            const newTransaction = await this._transactionService.createSipTransaction(
-                user,
-                installment.amount,
-                fund.id as string,
-                installment.id as string,
-                session
-            );
+                const nextDate = calculateNextExecutionDate(
+                    sip.nextExecutionDate,
+                    sip.frequency
+                );
+                const updatedSip = SipEntity.executeInstallment(sip, nextDate);
+                await this._sipRepository.update(updatedSip.id as string, updatedSip, session);
 
-            await this._walletService.debit(wallet, installment.amount, session);
+                await this._sipInstallmentRepository.markSuccess(
+                    installment.id as string,
+                    createdInvestment?.id as string,
+                    session
+                );
 
-            const investment = InvestmentEntity.create({
-                amount: installment.amount,
-                investmentType: InvestmentType.SIP,
-                paymentMethod: PaymentMethod.WALLET,
-                schemeCode: installment.schemeCode,
-                userId: installment.userId,
-                sipInstallmentId: installment.id,
+                if (updatedSip.status === SipStatus.ACTIVE) {
+                    const nextInstallment = SipInstallmentEntity.create({
+                        sipId: sip.id as string,
+                        userId: sip.userId,
+                        schemeCode: sip.schemeCode,
+                        installmentNo: updatedSip.executedInstallments + 1,
+                        executionDate: updatedSip.nextExecutionDate,
+                        amount: sip.amount,
+                    });
+                    await this._sipInstallmentRepository.create(nextInstallment, session);
+                }
+
+                await this._transactionService.markSuccess(newTransaction, session);
+
+                return fund.schemeName;
             });
 
-            const createdInvestment = await this._investmentRepository.createInvestment(investment, session);
-
-            const nextDate = calculateNextExecutionDate(
-                sip.nextExecutionDate,
-                sip.frequency
-            );
-            const updatedSip = SipEntity.executeInstallment(sip, nextDate);
-            await this._sipRepository.update(updatedSip.id as string, updatedSip, session);
-
-            await this._sipInstallmentRepository.markSuccess(
-                installment.id as string,
-                createdInvestment?.id as string,
-                session
-            );
-
-            if (updatedSip.status === SipStatus.ACTIVE) {
-                const nextInstallment = SipInstallmentEntity.create({
-                    sipId: sip.id as string,
-                    userId: sip.userId,
-                    schemeCode: sip.schemeCode,
-                    installmentNo: updatedSip.executedInstallments + 1,
-                    executionDate: updatedSip.nextExecutionDate,
-                    amount: sip.amount,
-                });
-                await this._sipInstallmentRepository.create(nextInstallment, session);
-            }
-
-            await this._transactionService.markSuccess(newTransaction, session);
-
-            await session.commitTransaction();
-            investedIn = fund.schemeName;
-
         } catch (error) {
-            await session.abortTransaction();
             await this._sipInstallmentRepository.markFailed(
                 installment.id as string,
                 error instanceof Error ? error.message : "EXECUTION_FAILED"
@@ -142,7 +130,21 @@ export class ExecuteDueSipUseCase implements IExecuteDueSipsUseCase {
             session.endSession();
         }
 
-        if (investedIn) await this.notifyExecuted(installment, investedIn);
+        if (result === "INSUFFICIENT_BALANCE") {
+            await this._sipInstallmentRepository.markFailed(
+                installment.id as string,
+                "INSUFFICIENT_BALANCE"
+            );
+
+            await this._createNotificationUseCase.execute({
+                userId: installment.userId,
+                type: NotificationType.SIP,
+                title: "SIP Installment Failed",
+                message: `Your SIP installment of ₹${installment.amount} failed due to insufficient wallet balance.`,
+            });
+        } else if (result) {
+            await this.notifyExecuted(installment, result);
+        }
     }
 
     // Runs after the commit: a failed notification must not undo or repeat a payment.
