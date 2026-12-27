@@ -16,7 +16,7 @@ export class StripePaymentGateway implements IPaymentGateway {
                 {
                     price_data: {
                         currency: "inr",
-                        unit_amount: data.amount * 100,// converting to paisa
+                        unit_amount: Math.round(data.amount * 100),// converting to paisa
                         product_data: {
                             name: data.purpose,
                         },

@@ -69,8 +69,9 @@ export class AddToWalletUseCase implements IAddToWalletUseCase {
                 throw error;
             }
 
+            // The balance limit is enforced at checkout. Stripe already holds the money here,
+            // so refusing the credit would lose it.
             if (data.status === TransactionStatus.SUCCESSFUL) {
-                wallet.credit(data.amount);
                 await this._walletRepository.credit(user.id as string, data.amount, session);
             }
 

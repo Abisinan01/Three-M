@@ -115,10 +115,14 @@ export class WalletEntity {
   }
 
 
+  canCredit(amount: number): boolean {
+    return this._balance + amount <= WalletEntity.MAX_BALANCE;
+  }
+
   credit(amount: number) {
     if (amount <= 0) throw new ValidationError("Credit amount must be positive");
 
-    if (this._balance + amount > WalletEntity.MAX_BALANCE) {
+    if (!this.canCredit(amount)) {
       throw new ValidationError("Wallet balance cannot exceed ₹100,000.");
     }
 

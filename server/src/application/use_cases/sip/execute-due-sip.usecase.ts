@@ -4,6 +4,7 @@ import { ISipInstallmentRepository } from "@application/interfaces/repositories/
 import { SipInstallmentEntity } from "@domain/entities/mutual-fund/sip-intallment.entity";
 import { ISipRepository } from "@application/interfaces/repositories/feature/sip-repository.interface";
 import { SipStatus } from "@domain/enum/funds/sip.enums";
+import { SipInstallmentStatus } from "@domain/enum/funds/sip-intallment-status";
 import { IInvestmentRepository } from "@application/interfaces/repositories/feature/investment-repository.interface";
 import { InvestmentEntity } from "@domain/entities/mutual-fund/investment.entity";
 import { InvestmentType, PaymentMethod } from "@domain/enum/funds/investment.enums";
@@ -40,17 +41,18 @@ export class ExecuteDueSipUseCase implements IExecuteDueSipsUseCase {
 
     async execute(installmentId: string): Promise<void> {
         const installment = await this._sipInstallmentRepository.findById(installmentId);
-        if (!installment) return;
+        if (!installment || installment.status !== SipInstallmentStatus.PENDING) return;
         
         await this.executeSingleInstallment(installment);
     }
 
     private async executeSingleInstallment(installment: SipInstallmentEntity): Promise<void> {
         const session = await mongoose.startSession();
+        let investedIn: string | undefined;
         try {
             session.startTransaction();
  
-            const sip = await this._sipRepository.findById(installment.sipId);
+            const sip = await this._sipRepository.findById(installment.sipId, session);
             if (!sip || sip.status !== SipStatus.ACTIVE) return;
 
             const user = await this._userRepository.findById(installment.userId);
@@ -59,7 +61,7 @@ export class ExecuteDueSipUseCase implements IExecuteDueSipsUseCase {
             const fund = await this._mutualfundRepo.findBySchemeCode(installment.schemeCode);
             if (!fund) return;
 
-            const wallet = await this._walletRepository.findOne({ userId: user.id as string });
+            const wallet = await this._walletRepository.findByUserId(user.id as string, session);
             if (!wallet) throw new NotFoundError(ErrorMessages.PAYMENT.WALLET_NOT_FOUND);
 
             if ((wallet?.balance ?? 0) < installment.amount) {
@@ -97,27 +99,20 @@ export class ExecuteDueSipUseCase implements IExecuteDueSipsUseCase {
                 sipInstallmentId: installment.id,
             });
 
-            await this._investmentRepository.createInvestment(investment, session);
+            const createdInvestment = await this._investmentRepository.createInvestment(investment, session);
 
             const nextDate = calculateNextExecutionDate(
                 sip.nextExecutionDate,
                 sip.frequency
             );
             const updatedSip = SipEntity.executeInstallment(sip, nextDate);
-            await this._sipRepository.update(updatedSip.id as string, updatedSip);
+            await this._sipRepository.update(updatedSip.id as string, updatedSip, session);
 
             await this._sipInstallmentRepository.markSuccess(
                 installment.id as string,
-                investment.id as string
+                createdInvestment?.id as string,
+                session
             );
- 
-            // Notification
-            await this._createNotificationUseCase.execute({
-                userId: user.id as string,
-                type: NotificationType.SIP,
-                title: "SIP Installment Executed",
-                message: `Your SIP installment of ₹${installment.amount} has been successfully invested in ${fund.schemeName}.`,
-            });
 
             if (updatedSip.status === SipStatus.ACTIVE) {
                 const nextInstallment = SipInstallmentEntity.create({
@@ -134,6 +129,7 @@ export class ExecuteDueSipUseCase implements IExecuteDueSipsUseCase {
             await this._transactionService.markSuccess(newTransaction, session);
 
             await session.commitTransaction();
+            investedIn = fund.schemeName;
 
         } catch (error) {
             await session.abortTransaction();
@@ -144,6 +140,22 @@ export class ExecuteDueSipUseCase implements IExecuteDueSipsUseCase {
 
         } finally {
             session.endSession();
+        }
+
+        if (investedIn) await this.notifyExecuted(installment, investedIn);
+    }
+
+    // Runs after the commit: a failed notification must not undo or repeat a payment.
+    private async notifyExecuted(installment: SipInstallmentEntity, schemeName: string): Promise<void> {
+        try {
+            await this._createNotificationUseCase.execute({
+                userId: installment.userId,
+                type: NotificationType.SIP,
+                title: "SIP Installment Executed",
+                message: `Your SIP installment of ₹${installment.amount} has been successfully invested in ${schemeName}.`,
+            });
+        } catch (error) {
+            console.error(`SIP notification failed for installment ${installment.id}:`, error);
         }
     }
 } 

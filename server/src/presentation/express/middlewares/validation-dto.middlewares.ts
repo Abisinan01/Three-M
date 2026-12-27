@@ -11,7 +11,6 @@ export const validateDTO = <T extends object>(
 ) => {
   return async (req: Request, _res: Response, next: NextFunction) => {
     const dtoInstance = plainToInstance(dtoClass, req.body);
-    console.log("dtoInstance: ", dtoInstance);
 
     const errors = await validate(dtoInstance, {
       whitelist: true,

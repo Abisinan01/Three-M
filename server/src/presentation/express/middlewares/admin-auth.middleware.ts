@@ -30,7 +30,10 @@ export class AdminAuthMiddleware {
       req.user = decoded;
       next();
     } catch (error) {
-      next(error);
+      // An expired token must be a 401: that is what makes the client refresh it.
+      next(error instanceof jwt.JsonWebTokenError
+        ? new UnauthorizedError(ErrorMessages.AUTH.UNAUTHORIZED)
+        : error);
     }
   }
 }
